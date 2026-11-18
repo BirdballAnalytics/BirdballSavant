@@ -110,11 +110,8 @@ async function loadSeason(id) {
 const seasonLabel = id => S.meta.seasons.find(s => s.id === id)?.label || id;
 
 /* ---------- stats engine ---------- */
-function isBarrel(ev, la) {
-  if (ev == null || la == null || ev < 98) return false;
-  const lo = Math.max(8, 26 - (ev - 98)), hi = Math.min(50, 30 + (ev - 98) * (20 / 18));
-  return la >= lo && la <= hi;
-}
+// Barrel = TruMedia's definition: 95+ mph at a launch angle of 10°–30° (same everywhere, Hit+ included).
+function isBarrel(ev, la) { return ev != null && la != null && ev >= 95 && la >= 10 && la <= 30; }
 const AB_EVENTS = new Set(['1B', '2B', '3B', 'HR', 'K', 'OUT', 'ROE', 'FC']);
 function quantile(arr, q) { if (!arr.length) return null; const a = [...arr].sort((x, y) => x - y); const i = (a.length - 1) * q, lo = Math.floor(i), hi = Math.ceil(i); return a[lo] + (a[hi] - a[lo]) * (i - lo); }
 
@@ -3132,7 +3129,7 @@ function pageGlossary() {
   const g = [
     ['xBA / xSLG / xwOBA', 'Expected batting average, slugging and wOBA. Each tracked batted ball gets the average result of balls hit at a similar exit velocity and launch angle, learned from every tracked ball in this site\'s data (BC and opponents). Walks, HBP and strikeouts count at their actual value.'],
     ['wOBA', 'Weighted on-base average, using MLB linear weights: BB .69, HBP .72, 1B .89, 2B 1.27, 3B 1.62, HR 2.10. Denominator is AB + BB + SF + HBP.'],
-    ['Barrel', 'A batted ball of 98+ mph whose launch angle falls in the Statcast barrel window: 26°–30° at 98 mph, widening with each extra mph until it spans 8°–50° at 116 mph.'],
+    ['Barrel', 'A batted ball hit 95+ mph at a launch angle of 10° to 30°, the same definition TruMedia uses, so BC numbers line up with the D1 numbers on the NCAA pages and in Hit+. Barrel% is barrels per batted ball with a tracked exit velocity (bunts left out).'],
     ['Hard-Hit %', 'Share of tracked batted balls hit 95 mph or harder. Bunts are excluded from all batted-ball quality stats.'],
     ['Sweet-Spot %', 'Share of tracked batted balls with a launch angle between 8° and 32°.'],
     ['EV90', 'The 90th-percentile exit velocity, a steadier measure of top-end power than max EV.'],
