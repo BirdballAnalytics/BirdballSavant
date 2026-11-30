@@ -1080,7 +1080,7 @@ function setNav(r) {
 }
 
 /* ---------- Profile tab: a player picks their name once (saved on this device) ---------- */
-const roleOf = p => (p.hit.length && p.pit.length ? 'Two-way' : p.pit.length ? 'Pitcher' : 'Hitter');
+const roleOf = p => (p.hit.length && p.pit.length ? 'Two-way' : p.pit.length ? 'Pitcher' : (!p.hit.length && /P$/i.test(p.pos || '')) ? 'Pitcher' : 'Hitter');
 async function latestGameOf(i) {
   const p = S.players[i], key = p.k, order = id => S.meta.seasons.findIndex(s => s.id === id);
   const sids = [...new Set([...p.hit, ...p.pit])].filter(id => order(id) >= 0).sort((a, b) => order(b) - order(a));
@@ -1108,8 +1108,8 @@ async function pageProfile() {
 function profilePicker(cur) {
   setNav('');
   const last = S.meta.seasons[S.meta.seasons.length - 1].id;
-  const recent = p => p.hit.includes(last) || p.pit.includes(last);
-  const list = S.players.filter(p => p.bc && (p.hit.length || p.pit.length))
+  const recent = p => p.ro || p.hit.includes(last) || p.pit.includes(last);
+  const list = S.players.filter(p => p.bc && (p.hit.length || p.pit.length || p.ro))
     .sort((a, b) => (recent(b) - recent(a)) || String(a.n).localeCompare(String(b.n)));
   const card = p => `<button type="button" class="me-pick${p.k === cur ? ' on' : ''}" data-k="${esc(p.k)}" data-s="${esc(niceName(p.n).toLowerCase())}">
       <span class="num">${p.num != null ? '#' + esc(p.num) : ''}</span><span class="who"><b>${esc(niceName(p.n))}</b><span class="role">${roleOf(p)}${recent(p) ? '' : ' · earlier seasons'}</span></span></button>`;
@@ -2147,7 +2147,7 @@ async function pagePlayer(key) {
       <span class="eyebrow">${p.bc ? 'Boston College' : esc(teamName(p.t))}</span>
       <h1>${p.num != null ? `<span class="jersey">#${esc(p.num)}</span>` : ''}${esc(niceName(p.n))}</h1>
       <div class="bio">${p.pos ? `<span><b>${esc(p.pos)}</b></span>` : ''}${p.cls ? `<span><b>${esc(p.cls)}</b></span>` : ''}${p.ht ? `<span><b>${esc(p.ht)}, ${esc(p.wt)} lb</b></span>` : ''}${p.home ? `<span>${esc(p.home)}</span>` : ''}${p.b ? `<span>Bats <b>${esc(p.b)}</b></span>` : ''}${p.th ? `<span>Throws <b>${esc(p.th)}</b></span>` : ''}
-        <span>Seasons <b>${[...new Set([...hitS, ...pitS])].sort((a, b) => order(a) - order(b)).map(seasonLabel).join(', ')}</b></span></div>
+        ${hitS.length || pitS.length ? `<span>Seasons <b>${[...new Set([...hitS, ...pitS])].sort((a, b) => order(a) - order(b)).map(seasonLabel).join(', ')}</b></span>` : '<span>No games tracked yet</span>'}</div>
     </div>
     <div class="controls">${both ? segmented('pl-role', [['hit', 'Hitting'], ['pit', 'Pitching']], role, v => { ui.role = v; route(); }) : ''}
       ${seasons.length ? `<label for="pl-season">Season</label>${seasonSelect('pl-season', v => { ui.season = v; route(); }, seasons)}` : ''}</div></div>`;
