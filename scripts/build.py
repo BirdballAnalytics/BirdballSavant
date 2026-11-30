@@ -978,6 +978,19 @@ def build():
         if p:
             p.update({"num": rp["num"], "pos": rp.get("pos"), "cls": rp.get("class"), "ht": rp.get("ht"),
                       "wt": rp.get("wt"), "home": rp.get("home")})
+        if not p:
+            # On the roster but no pitches yet: still give him a profile (empty until data comes in)
+            first, _, last = rp["name"].strip().partition(" ")
+            bt = str(rp.get("bt") or "").upper().split("/")
+            p = {"k": pkey(f"{last}, {first}", BC_CANON), "n": f"{last}, {first}", "t": BC_CANON, "bc": True,
+                 "th": (bt[1][:1] if len(bt) > 1 else ""), "b": (bt[0][:1] if bt and bt[0] else ""), "hit": [], "pit": [], "ro": True,
+                 "num": rp["num"], "pos": rp.get("pos"), "cls": rp.get("class"), "ht": rp.get("ht"), "wt": rp.get("wt"), "home": rp.get("home")}
+            if any(q["k"] == p["k"] for q in players_out):
+                p = None
+            else:
+                players_out.append(p)
+                bc_players.append(p)
+                log(f"  roster: {rp['name']} has no data yet; added an empty profile")
         by_num[rp["num"]] = {"name": rp["name"], "k": p["k"] if p else None}
 
     execution = {}
