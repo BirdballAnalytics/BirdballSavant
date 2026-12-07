@@ -514,3 +514,32 @@ html[data-theme="light"] .h1-sub { color: var(--maroon); }
 .fo-file { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface-2); color: var(--ink); font-weight: 600; font-size: .88rem; text-decoration: none; }
 .fo-file:hover { border-color: var(--maroon); }
 .fo-file svg { width: 17px; height: 17px; fill: none; stroke: var(--maroon); stroke-width: 2; stroke-linejoin: round; flex: none; }
+
+/* ---------- player page: last game + goals ---------- */
+.panel.lg, .panel.goals { margin-bottom: 18px; }
+.panel.lg .panel-h { flex-wrap: wrap; gap: 8px 12px; }
+.lg-strip { grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); }
+.lg-pas { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.lg-pa { font-size: .8rem; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--surface-2); }
+.lg-pa.good { border-color: #2f8f5b; } .lg-pa.good b { color: #2f8f5b; }
+.lg-pa.bad b { color: var(--pct-hi, #c0392b); }
+.gl-h { display: flex; align-items: center; gap: 10px; font-size: .95rem; margin: 6px 0 10px; }
+.gl-h + .gl-grid, .gl-grid + .gl-h { margin-top: 0; }
+.gl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; margin-bottom: 16px; }
+.gl-card { border: 1px solid var(--line); border-left: 4px solid var(--line-strong); border-radius: 6px; padding: 10px 12px; background: var(--surface-2); min-width: 0; }
+.gl-card.met { border-left-color: #2f8f5b; } .gl-card.miss { border-left-color: #d0a43a; }
+.gl-top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.gl-l { font-size: .74rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 700; }
+.gl-st { font-size: .74rem; font-weight: 800; white-space: nowrap; }
+.gl-card.met .gl-st { color: #2f8f5b; } .gl-card.miss .gl-st { color: #b8892a; } .gl-card.na .gl-st { color: var(--muted); }
+.gl-v { font-family: var(--f-display); font-weight: 700; font-size: 1.7rem; line-height: 1.1; margin: 4px 0 6px; }
+.gl-bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.gl-bar i { display: block; height: 100%; background: #d0a43a; } .gl-card.met .gl-bar i { background: #2f8f5b; }
+.gl-foot { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: .74rem; margin-top: 6px; }
+.gl-card.text .gl-txt { font-weight: 600; margin-top: 6px; line-height: 1.35; }
+.gl-edit { display: grid; gap: 8px; }
+.gl-erow { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.3fr) auto 80px 30px; gap: 6px; align-items: center; }
+.gl-erow input, .gl-erow select { font: inherit; font-size: .88rem; padding: 7px 8px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); color: var(--ink); min-width: 0; }
+.gl-grid.gl-pillars { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+@media (max-width: 1150px) { .gl-grid.gl-pillars { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 700px) { .gl-grid.gl-pillars { grid-template-columns: 1fr 1fr; } .gl-erow { grid-template-columns: 1fr 1fr; } .gl-erow .gl-text { grid-column: 1 / -1; } .gl-erow .gl-unit { display: none; } .gl-grid { grid-template-columns: 1fr 1fr; } .gl-v { font-size: 1.4rem; } }

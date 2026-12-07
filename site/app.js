@@ -2125,6 +2125,154 @@ function bindFocus(key, p, ui) {
   };
 }
 
+/* ---------- Player page: last game summary + Goals (6 offensive pillars + personal goals) ---------- */
+// newest game this player played in the given role (hit / pit), across every season
+async function lastGameFor(i, role) {
+  const p = S.players[i], order = id => S.meta.seasons.findIndex(s => s.id === id);
+  const sids = (role === 'hit' ? p.hit : p.pit).filter(id => order(id) >= 0).sort((a, b) => order(b) - order(a));
+  for (const sid of sids) {
+    const se = await loadSeason(sid); let best = null;
+    for (const r of (role === 'hit' ? se.byH.get(i) : se.byP.get(i)) || []) {
+      const g = se.games[r.g]; if (!g || g.nt) continue;
+      if (!best || g.d > best.g.d || (g.d === best.g.d && r.g > best.gi)) best = { g, gi: r.g };
+    }
+    if (best) return { se, sid, ...best, rows: se.rows.filter(r => r.g === best.gi && (role === 'hit' ? r.h === i : r.p === i)) };
+  }
+  return null;
+}
+function lastGamePanel(lg, i, role) {
+  if (!lg || !lg.rows.length) return '';
+  const { se, sid, g, gi, rows } = lg, key = S.players[i].k, st = stats(rows), pas = groupPAs(rows);
+  const opp = g.opp ? `${g.home ? 'vs' : '@'} ${teamName(g.opp)}` : 'Intrasquad';
+  const q = pas.flatMap(pa => paQueue(pa.rows, `${niceName(pname(pa.rows[0].h))} vs ${niceName(pname(pa.rows[0].p))}, ${pa.rows[0].top ? 'Top' : 'Bot'} ${pa.rows[0].inn}`, role));
+  let tiles, chips = '';
+  if (role === 'hit') {
+    tiles = [[`${st.H}-${st.AB}`, 'H-AB'], [F.int(st['2B'] + st['3B'] + st.HR), 'XBH'], [F.int(st.BB + st.HBP), 'BB + HBP'], [F.int(st.K), 'SO'], [F.f1(st.maxEV), 'Max EV'], [F.avg(st.xwoba), 'xwOBA']];
+    chips = `<div class="lg-pas">${pas.map(pa => {
+      const last = pa.rows[pa.rows.length - 1], res = last.r || '', hit = ['1B', '2B', '3B', 'HR'].includes(res), good = hit || res === 'BB' || res === 'HBP';
+      const ev = last.c === 'X' && last.ev != null ? ` · ${last.ev.toFixed(1)}` : '';
+      return `<span class="lg-pa${good ? ' good' : res === 'K' ? ' bad' : ''}"><b>${esc(RES_NAME[res] || res || 'No result')}</b>${ev}<span class="muted"> · ${pa.rows.length} pitch${pa.rows.length === 1 ? '' : 'es'}</span></span>`;
+    }).join('')}</div>`;
+  } else {
+    const ps = pitchShape(rows), strikes = rows.filter(r => ['C', 'S', 'F', 'X'].includes(r.c)).length;
+    tiles = [[F.ip(st.outs), 'IP'], [F.int(st.pitches), 'Pitches'], [F.int(st.K), 'SO'], [F.int(st.BB + st.HBP), 'BB + HBP'], [F.int(st.H), 'H'], [F.pct(strikes / rows.length) + '%', 'Strike %'], [F.f1(ps.maxVelo), 'Max velo']];
+  }
+  return `<section class="panel lg"><div class="panel-h"><h2>Last game</h2><span class="note">${esc(fmtDate(g.d, true))} · ${esc(opp)}</span>
+      <span class="controls" style="margin:0">${q.length ? vbtn(q, `Watch video (${q.length})`, 'btn vbtn-hi') : ''}<a class="btn" href="#pg-${sid}-${gi}-${role}-${esc(key)}">Full breakdown ›</a></span></div>
+    <div class="strip lg-strip">${tiles.map(([v, l]) => `<div class="tile"><div class="tile-v">${v}</div><div class="tile-l">${l}</div></div>`).join('')}</div>${chips}</section>`;
+}
+
+// The six pillars of BC offense (targets set by the staff)
+const PILLARS = [
+  { k: '3lt2', label: '3<2%', goal: 0.70, strict: true, fmt: v => Math.round(v * 100) + '%', goalTxt: '> 70%', tip: 'From the offensive execution chart: executed ÷ opportunities' },
+  { k: 'ratio', label: 'Ratio', goal: 0, strict: true, fmt: v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v), goalTxt: 'Positive', tip: 'Ratio = walks plus hit-by-pitches minus strikeouts (BB + HBP − K)' },
+  { k: 'hhPct', label: 'Hard Hit%', goal: 0.45, fmt: v => Math.round(v * 100) + '%', goalTxt: '45%+', tip: 'Batted balls at 95+ mph' },
+  { k: 'woba', label: 'wOBA', goal: 0.415, fmt: F.avg, goalTxt: '.415+', tip: 'Weighted on-base average' },
+  { k: '32', label: '3-2 Win%', goal: 0.60, fmt: v => Math.round(v * 100) + '%', goalTxt: '60%+', tip: 'Execution chart: 3-2 counts won' },
+  { k: 'k2win', label: '2K Win%', goal: 0.85, fmt: v => Math.round(v * 100) + '%', goalTxt: '85%+', tip: 'Plate appearances that reached two strikes and did not end in a strikeout' },
+];
+function pillarValues(i, se, me) {
+  const ex = S.meta.execution?.[se.id], row = ex?.rows.find(r => r.k === S.players[i].k);
+  const exv = k => { const a = row?.vals?.[k]; return a && a[1] ? { v: a[0] / a[1], n: `${F.int(a[0])}/${F.int(a[1])}` } : { v: null, n: ex ? 'no chances yet' : 'no execution chart this season' }; };
+  return {
+    '3lt2': exv('3lt2'), '32': exv('32'),
+    ratio: me.PA ? { v: me.BB + me.HBP - me.K, n: `${me.BB + me.HBP} BB+HBP · ${me.K} K` } : { v: null, n: 'no PA' },
+    hhPct: me.bbe ? { v: me.hhPct, n: `${me.hh}/${me.bbe} batted balls` } : { v: null, n: 'no batted balls' },
+    woba: me.PA ? { v: me.woba, n: `${me.PA} PA` } : { v: null, n: 'no PA' },
+    k2win: me.k2PA ? { v: me.k2win, n: `${me.k2W}/${me.k2PA} two-strike PA` } : { v: null, n: 'no two-strike PA' },
+  };
+}
+// stats a personal goal can be tied to (dir: 1 = higher is better, -1 = lower is better)
+const GOAL_STATS = [
+  ['avg', 'AVG', 1, 'avg'], ['obp', 'OBP', 1, 'avg'], ['slg', 'SLG', 1, 'avg'], ['ops', 'OPS', 1, 'avg'], ['woba', 'wOBA', 1, 'avg'], ['xwoba', 'xwOBA', 1, 'avg'],
+  ['kPct', 'K%', -1, 'pct'], ['bbPct', 'BB%', 1, 'pct'], ['chase', 'Chase%', -1, 'pct'], ['whiff', 'Whiff%', -1, 'pct'], ['zcontact', 'Z-Contact%', 1, 'pct'], ['contact', 'Contact%', 1, 'pct'],
+  ['hhPct', 'Hard Hit%', 1, 'pct'], ['brlPct', 'Barrel%', 1, 'pct'], ['ssPct', 'Sweet Spot%', 1, 'pct'], ['ldPct', 'Line Drive%', 1, 'pct'], ['gbPct', 'Ground Ball%', -1, 'pct'], ['pullAir', 'Pulled Air%', 1, 'pct'],
+  ['k2win', '2K Win%', 1, 'pct'], ['fpSwing', 'First-pitch Swing%', 1, 'pct'], ['avgEV', 'Avg EV', 1, 'mph'], ['maxEV', 'Max EV', 1, 'mph'], ['ev90', 'EV90', 1, 'mph'],
+];
+const GS = Object.fromEntries(GOAL_STATS.map(([k, l, dir, u]) => [k, { k, l, dir, u }]));
+const gFmt = (u, v) => v == null ? '—' : u === 'pct' ? Math.round(v * 100) + '%' : u === 'mph' ? v.toFixed(1) : F.avg(v);
+const gIn = (u, v) => v == null || v === '' ? '' : u === 'pct' ? String(+(v * 100).toFixed(1)) : u === 'mph' ? String(v) : String(v).replace(/^0\./, '.');
+const gParse = (u, s) => { const n = parseFloat(String(s).trim()); if (!isFinite(n)) return null; return u === 'pct' ? n / 100 : n; };
+async function loadGoals(key) {
+  S.goalsC = S.goalsC || {};
+  if (key in S.goalsC) return S.goalsC[key];
+  let g = null;
+  if (SB.cfg) try {
+    const rows = await sbNotes(`kind=eq.goals&subject=eq.${encodeURIComponent(key)}&select=body,by_name,created_at&order=created_at.desc&limit=1`);
+    if (rows[0]) g = { goals: rows[0].body?.goals || [], by: rows[0].by_name || '', at: rows[0].created_at };
+  } catch (err) { console.warn('goals from Supabase:', err.message); }
+  return (S.goalsC[key] = g);
+}
+function goalCard(label, valTxt, goalTxt, met, prog, note, tip) {
+  const st = met == null ? 'na' : met ? 'met' : 'miss';
+  return `<div class="gl-card ${st}"${tip ? ` data-tip="${esc(tip)}"` : ''}><div class="gl-top"><span class="gl-l">${esc(label)}</span><span class="gl-st">${met == null ? '—' : met ? '✓ Met' : 'Not yet'}</span></div>
+    <div class="gl-v">${valTxt}</div><div class="gl-bar"><i style="width:${Math.round(100 * Math.max(0, Math.min(1, prog ?? 0)))}%"></i></div>
+    <div class="gl-foot"><span>Goal <b>${esc(goalTxt)}</b></span><span class="muted">${esc(note || '')}</span></div></div>`;
+}
+function goalsPanel(i, se, me, mine, ui) {
+  const key = S.players[i].k, pv = pillarValues(i, se, me);
+  let met = 0, counted = 0;
+  const pillars = PILLARS.map(d => {
+    const { v, n } = pv[d.k];
+    const ok = v == null ? null : d.strict ? v > d.goal : v >= d.goal;
+    if (ok != null) { counted++; if (ok) met++; }
+    const prog = v == null ? 0 : d.k === 'ratio' ? (v > 0 ? 1 : Math.max(0, 1 + v / 10)) : v / d.goal;
+    return goalCard(d.label, v == null ? '<span class="muted">—</span>' : d.fmt(v), d.goalTxt, ok, prog, n, d.tip);
+  }).join('');
+  const goals = (mine?.goals || []).filter(g => g.text || g.stat);
+  const personal = goals.map(g => {
+    const s = GS[g.stat];
+    if (!s || g.target == null) return `<div class="gl-card text"><div class="gl-top"><span class="gl-l">Personal goal</span></div><div class="gl-txt">${esc(g.text)}</div></div>`;
+    const v = me[s.k], dir = g.op === 'le' ? -1 : g.op === 'ge' ? 1 : s.dir;
+    const ok = v == null ? null : dir > 0 ? v >= g.target : v <= g.target;
+    const prog = v == null ? 0 : dir > 0 ? v / g.target : (v <= g.target ? 1 : g.target / v);
+    return goalCard(g.text || s.l, v == null ? '<span class="muted">—</span>' : gFmt(s.u, v), `${s.l} ${dir > 0 ? '≥' : '≤'} ${gFmt(s.u, g.target)}`, ok, prog, '', '');
+  }).join('');
+  const coach = canWrite();
+  const edit = ui.goalsEdit && coach;
+  const editor = () => {
+    const rows = [0, 1, 2].map(n => { const g = goals[n] || {}, s = GS[g.stat]; return `<div class="gl-erow" data-n="${n}">
+        <input type="text" class="gl-text" maxlength="120" placeholder="Goal ${n + 1} in his words, e.g. Cut chase rate" value="${esc(g.text || '')}">
+        <select class="gl-stat" aria-label="Track with"><option value="">Not tracked by a stat</option>${GOAL_STATS.map(([k, l]) => `<option value="${k}" ${g.stat === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
+        <select class="gl-op" aria-label="Direction"><option value="ge" ${(g.op || (s && s.dir > 0 ? 'ge' : 'le')) === 'ge' ? 'selected' : ''}>at least</option><option value="le" ${(g.op || (s && s.dir < 0 ? 'le' : 'ge')) === 'le' ? 'selected' : ''}>at most</option></select>
+        <input type="text" class="gl-target" inputmode="decimal" placeholder="Target" value="${esc(s ? gIn(s.u, g.target) : '')}"><span class="gl-unit muted small">${s ? (s.u === 'pct' ? '%' : s.u === 'mph' ? 'mph' : '') : ''}</span></div>`; }).join('');
+    return `<div class="gl-edit"><p class="muted small" style="margin:0 0 8px">Up to 3 goals of his choosing. Tie a goal to a stat to track it automatically, or leave it as a written goal. Percentages as whole numbers (25 = 25%), averages like .300, exit velo in mph.</p>${rows}
+      ${SB.cfg ? saveArea('gl', 'Save goals') : '<p class="muted small">Personal goals need the Supabase connection.</p>'}${SB.cfg && !sbSession() ? '<div class="gp-actions"><button type="button" class="btn" id="gl-cancel">Cancel</button></div>' : ''}</div>`;
+  };
+  return `<section class="panel goals"><div class="panel-h"><h2>Goals</h2><span class="note">${esc(se.label)}${counted ? ` · <b>${met} of ${counted}</b> pillars met` : ''}</span></div>
+    <h3 class="gl-h">Pillars of BC offense</h3><div class="gl-grid gl-pillars">${pillars}</div>
+    <h3 class="gl-h">Personal goals${mine?.by ? ` <span class="muted small">set with ${esc(mine.by)}${mine.at ? ' · ' + esc(new Date(mine.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })) : ''}</span>` : ''}
+      ${coach && !edit ? `<button type="button" class="btn" id="gl-open" style="margin-left:auto">${goals.length ? 'Edit goals' : 'Add goals'}</button>` : ''}</h3>
+    ${edit ? editor() : goals.length ? `<div class="gl-grid">${personal}</div>` : `<p class="muted" style="margin:0">No personal goals set yet.${coach ? '' : ' Coaches: pick your name under Profile to add them.'}</p>`}</section>`;
+}
+function bindGoals(i, ui) {
+  const key = S.players[i].k;
+  const op = $('#gl-open'); if (op) op.onclick = () => { ui.goalsEdit = true; route(); };
+  if (!ui.goalsEdit) return;
+  bindSignIn('gl');
+  const cancel = $('#gl-cancel'); if (cancel) cancel.onclick = () => { ui.goalsEdit = false; route(); };
+  $$('.gl-erow .gl-stat').forEach(sel => sel.onchange = () => {
+    const row = sel.closest('.gl-erow'), s = GS[sel.value];
+    row.querySelector('.gl-unit').textContent = s ? (s.u === 'pct' ? '%' : s.u === 'mph' ? 'mph' : '') : '';
+    if (s) row.querySelector('.gl-op').value = s.dir > 0 ? 'ge' : 'le';
+  });
+  const pub = $('#gl-pub'); if (!pub) return;
+  pub.onclick = async () => {
+    const msg = $('#gl-msg'), goals = [];
+    for (const row of $$('.gl-erow')) {
+      const text = row.querySelector('.gl-text').value.trim(), stat = row.querySelector('.gl-stat').value, s = GS[stat];
+      const tRaw = row.querySelector('.gl-target').value;
+      if (!text && !stat) continue;
+      const target = s ? gParse(s.u, tRaw) : null;
+      if (s && target == null) { msg.innerHTML = `<span class="sb-err">Give a target for "${esc(text || s.l)}", or set it to "Not tracked by a stat".</span>`; return; }
+      goals.push({ text: text || (s ? s.l : ''), ...(s ? { stat, op: row.querySelector('.gl-op').value, target } : {}) });
+    }
+    pub.disabled = true; msg.textContent = 'Saving…';
+    try { const r = await sbAddNote('goals', key, { goals, name: niceName(S.players[i].n) }); S.goalsC[key] = { goals, by: r.by_name || '', at: r.created_at }; ui.goalsEdit = false; route(); }
+    catch (err) { pub.disabled = false; msg.innerHTML = `<span class="sb-err">Not saved: ${esc(err.message)}</span>${/check constraint|violates/i.test(err.message) ? ' Run supabase-goals.sql in Supabase first.' : ''}`; if (!sbSession()) route(); }
+  };
+}
+
 async function pagePlayer(key) {
   setNav('');
   const i = S.pidx.get(key);
@@ -2158,10 +2306,14 @@ async function pagePlayer(key) {
   const alt = hasNcaa && S.pctPool === 'p4' ? await p4Alt(ui.season, role === 'hit' ? 'hitting' : 'pitching') : null;
   const pv = S.meta.video?.players?.[key] || [];
   const pvHtml = pv.length ? `<section class="panel"><div class="panel-h"><h2>Video</h2><span class="note">Bullpens, BP and other clips</span></div>${clipList(pv, c => c.t || 'Clip')}</section>` : '';
-  app.innerHTML = head + fo + (role === 'hit' ? hitterBody(i, p, hitS, ui, alt, hasNcaa) : pitcherBody(i, p, pitS, ui, alt, hasNcaa)) + pvHtml;
+  const lg = p.bc ? lastGamePanel(await lastGameFor(i, role), i, role) : '';
+  let gl = '';
+  if (p.bc && role === 'hit') { const se = S.seasons[ui.season]; gl = goalsPanel(i, se, stats(se.byH.get(i) || []), await loadGoals(key), ui); }
+  app.innerHTML = head + fo + lg + gl + (role === 'hit' ? hitterBody(i, p, hitS, ui, alt, hasNcaa) : pitcherBody(i, p, pitS, ui, alt, hasNcaa)) + pvHtml;
   const sel = $('#pl-season'); if (sel) sel.value = ui.season;
   bindPlayer(i, p, role, ui);
   bindFocus(key, p, ui);
+  bindGoals(i, ui);
 }
 
 function poolSwitch(hasNcaa) {
