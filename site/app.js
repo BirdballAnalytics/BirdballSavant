@@ -1176,6 +1176,39 @@ async function pageCoach(kind, who) {
   $('#me-change').onclick = () => { S.ui.pickProfile = true; route(); };
 }
 
+// Coach dashboard: how the whole team is doing on the 6 pillars, plus each hitter's pillars
+function teamGoalsPanel(se, allRows) {
+  const ex = S.meta.execution?.[se.id];
+  const tst = stats(allRows);
+  const exSum = k => { let a = 0, b = 0; for (const r of ex?.rows || []) { const v = r.vals?.[k]; if (v && v[1]) { a += v[0]; b += v[1]; } } return b ? [a, b] : null; };
+  const tv = {
+    '3lt2': (x => x ? { v: x[0] / x[1], n: `${F.int(x[0])}/${F.int(x[1])}` } : { v: null, n: ex ? 'no chances yet' : 'no execution chart' })(exSum('3lt2')),
+    '32': (x => x ? { v: x[0] / x[1], n: `${F.int(x[0])}/${F.int(x[1])}` } : { v: null, n: ex ? 'no chances yet' : 'no execution chart' })(exSum('32')),
+    ratio: { v: tst.BB + tst.HBP - tst.K, n: `${tst.BB + tst.HBP} BB+HBP · ${tst.K} K` },
+    hhPct: { v: tst.hhPct, n: `${tst.hh}/${tst.bbe} batted balls` },
+    woba: { v: tst.woba, n: `${tst.PA} PA` },
+    k2win: { v: tst.k2win, n: `${tst.k2W}/${tst.k2PA} two-strike PA` },
+  };
+  const okOf = (d, v) => v == null ? null : d.strict ? v > d.goal : v >= d.goal;
+  const progOf = (d, v) => v == null ? 0 : d.k === 'ratio' ? (v > 0 ? 1 : Math.max(0, 1 + v / 40)) : v / d.goal;
+  let met = 0; const cards = PILLARS.map(d => { const { v, n } = tv[d.k], ok = okOf(d, v); if (ok) met++;
+    return goalCard(d.label, v == null ? '<span class="muted">—</span>' : d.fmt(v), d.goalTxt, ok, progOf(d, v), n, d.tip); }).join('');
+  // each hitter
+  const T = seasonHitters(se), MINPA = 10;
+  const hitters = T.rows.filter(o => isBC(S.players[o.i].t) && o.PA >= MINPA).map(o => {
+    const pv = pillarValues(o.i, se, stats(se.byH.get(o.i) || []));
+    let n = 0, c = 0; for (const d of PILLARS) { const ok = okOf(d, pv[d.k].v); if (ok != null) { c++; if (ok) n++; } }
+    return { i: o.i, name: o.name, PA: o.PA, pv, n, c };
+  }).sort((a, b) => b.n - a.n || b.PA - a.PA);
+  const cell = (d, x) => { const ok = okOf(d, x.v); return `<td class="tg-c ${ok == null ? '' : ok ? 'met' : 'miss'}" title="${esc(x.n)}">${x.v == null ? '—' : d.fmt(x.v)}</td>`; };
+  const per = d => { const r = hitters.filter(h => okOf(d, h.pv[d.k].v) != null); return r.length ? `${r.filter(h => okOf(d, h.pv[d.k].v)).length}/${r.length}` : '—'; };
+  return `<section class="panel goals"><div class="panel-h"><h2>Team goals</h2><span class="note">${esc(se.label)} · BC hitters · <b>${met} of 6</b> pillars met as a team</span></div>
+    <h3 class="gl-h">Pillars of BC offense · team</h3><div class="gl-grid gl-pillars">${cards}</div>
+    ${hitters.length ? `<h3 class="gl-h">By hitter <span class="muted small">${MINPA}+ PA · green = goal met · hover a number for the sample</span></h3>
+    <div class="tbl-wrap"><table class="tg"><thead><tr><th class="l nosort">Player</th><th class="nosort">PA</th>${PILLARS.map(d => `<th class="nosort">${esc(d.label)}<br><span class="muted small">${esc(d.goalTxt)}</span></th>`).join('')}<th class="nosort">Met</th></tr></thead>
+      <tbody>${hitters.map(h => `<tr><td class="l">${plink(h.i)}</td><td>${h.PA}</td>${PILLARS.map(d => cell(d, h.pv[d.k])).join('')}<td><b>${h.n}</b><span class="muted">/${h.c}</span></td></tr>`).join('')}</tbody>
+      <tfoot><tr><td class="l"><b>Hitters meeting it</b></td><td></td>${PILLARS.map(d => `<td><b>${per(d)}</b></td>`).join('')}<td></td></tr></tfoot></table></div>` : ''}</section>`;
+}
 function coachHitting(se) {
   const games = bcGamesOf(se, 'h');
   if (!games.length) return '<p class="empty">No BC at-bats in this season yet.</p>';
@@ -1255,7 +1288,7 @@ function coachHitting(se) {
     lbCard('Chase %', 'Swings at pitches out of the zone. Lower is better', T.rows.filter(o => o.pitches >= 40 && o.chase != null).map(o => ({ i: o.i, v: o.chase, n: o.pitches })), { better: -1, fmt: pctFmt, sub: o => `${o.n} pitches`, min: '40+ pitches' }),
   ];
   const boards = `<section><div class="panel-h"><h2>Leaderboards</h2><span class="note">${esc(se.label)}${ex?.updated ? ` · execution chart through ${esc(fmtDate(ex.updated))}` : ''}</span></div><div class="lb-grid">${cards.join('')}</div></section>`;
-  return glance + trends + boards;
+  return glance + teamGoalsPanel(se, allRows) + trends + boards;
 }
 
 function coachPitching(se) {

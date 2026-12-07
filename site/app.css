@@ -543,3 +543,7 @@ html[data-theme="light"] .h1-sub { color: var(--maroon); }
 .gl-grid.gl-pillars { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 @media (max-width: 1150px) { .gl-grid.gl-pillars { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 700px) { .gl-grid.gl-pillars { grid-template-columns: 1fr 1fr; } .gl-erow { grid-template-columns: 1fr 1fr; } .gl-erow .gl-text { grid-column: 1 / -1; } .gl-erow .gl-unit { display: none; } .gl-grid { grid-template-columns: 1fr 1fr; } .gl-v { font-size: 1.4rem; } }
+table.tg th { white-space: nowrap; line-height: 1.25; }
+table.tg td.tg-c.met { background: rgba(47, 143, 91, .22); color: inherit; font-weight: 700; }
+table.tg td.tg-c.miss { background: rgba(208, 164, 58, .14); }
+table.tg tfoot td { border-top: 2px solid var(--line-strong); }
