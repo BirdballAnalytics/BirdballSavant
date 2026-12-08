@@ -1101,7 +1101,7 @@ async function pageProfile() {
   setNav('');
   const latest = await latestGameOf(i);
   app.insertAdjacentHTML('afterbegin', `<div class="me-bar"><span class="me-tag">★ My profile</span>
-    ${latest ? `<a class="btn" href="${esc(latest.href)}">Latest game: ${esc(latest.label)} ›</a>` : ''}
+    ${S.players[i].hit.length ? `<a class="btn vbtn-hi" href="#week-${esc(me)}">My weekly report ›</a>` : ''}${latest ? `<a class="btn" href="${esc(latest.href)}">Latest game: ${esc(latest.label)} ›</a>` : ''}
     <button type="button" class="btn" id="me-change">Change</button></div>`);
   $('#me-change').onclick = () => { S.ui.pickProfile = true; route(); };
 }
@@ -1171,7 +1171,7 @@ async function pageCoach(kind, who) {
   setNav('');
   const se = await loadSeason(S.season);
   const head = `<div class="phead"><div><span class="eyebrow">${esc(seasonLabel(S.season))} · ★ ${who ? esc(who) + ' · ' : ''}${COACH[kind]}</span><h1>${kind === 'hit' ? 'Hitting' : 'Pitching'} dashboard</h1></div>
-    <div class="controls">${seasonSelect('co-season', v => { setSeason(v); route(); })}<button type="button" class="btn" id="me-change">Change</button></div></div>`;
+    <div class="controls">${kind === 'hit' ? '<a class="btn vbtn-hi" href="#weekly">Weekly reports ›</a>' : ''}${seasonSelect('co-season', v => { setSeason(v); route(); })}<button type="button" class="btn" id="me-change">Change</button></div></div>`;
   app.innerHTML = head + (kind === 'hit' ? coachHitting(se) : coachPitching(se));
   $('#me-change').onclick = () => { S.ui.pickProfile = true; route(); };
 }
@@ -2306,6 +2306,116 @@ function bindGoals(i, ui) {
   };
 }
 
+/* ---------- Weekly report: one player's week (Mon–Sun), and the team's week for coaches ---------- */
+const isoDay = dt => dt.toISOString().slice(0, 10);
+function mondayOf(d) { const dt = new Date(d + 'T12:00:00Z'); dt.setUTCDate(dt.getUTCDate() - ((dt.getUTCDay() + 6) % 7)); return isoDay(dt); }
+const addDays = (d, n) => { const dt = new Date(d + 'T12:00:00Z'); dt.setUTCDate(dt.getUTCDate() + n); return isoDay(dt); };
+const fmtShort = d => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+const fmtWeekRange = mon => { const sun = addDays(mon, 6), a = fmtShort(mon), b = fmtShort(sun); return mon.slice(5, 7) === sun.slice(5, 7) ? `${a} – ${+sun.slice(8)}` : `${a} – ${b}`; };
+// every hitting week a player has (newest last): [{ mon, sid, se, rows }]
+async function hitWeeks(i) {
+  const p = S.players[i], order = id => S.meta.seasons.findIndex(s => s.id === id);
+  const out = new Map();
+  for (const sid of p.hit.filter(id => order(id) >= 0).sort((a, b) => order(a) - order(b))) {
+    const se = await loadSeason(sid);
+    for (const r of se.byH.get(i) || []) {
+      const g = se.games[r.g]; if (!g) continue;
+      const mon = mondayOf(g.d), k = sid + '|' + mon;
+      if (!out.has(k)) out.set(k, { mon, sid, se, rows: [] });
+      out.get(k).rows.push(r);
+    }
+  }
+  return [...out.values()].sort((a, b) => a.mon.localeCompare(b.mon) || order(a.sid) - order(b.sid));
+}
+function weekHighlights(rows, se) {
+  const st = stats(rows), out = [];
+  const xb = rows.filter(r => ['2B', '3B', 'HR'].includes(r.r)).map(r => `a <b>${RES_NAME[r.r].toLowerCase()}</b> on ${fmtShort(se.games[r.g].d)}`);
+  if (xb.length) out.push(xb.length > 3 ? `<b>${xb.length} extra-base hits</b>` : xb.join(', '));
+  if (st.PA >= 4 && st.K === 0) out.push('<b>no strikeouts</b> all week');
+  if (st.BB + st.HBP >= 2) out.push(`<b>${st.BB + st.HBP}</b> walks / hit-by-pitches`);
+  if (st.k2PA >= 2 && st.k2W === st.k2PA) out.push(`won <b>${st.k2PA === 2 ? 'both' : 'all ' + st.k2PA}</b> two-strike at-bats`);
+  if (st.H >= 2 && st.AB && st.H / st.AB >= 0.5) out.push(`<b>${st.H} hits</b> in ${st.AB} at-bats`);
+  const top = rows.filter(r => r.c === 'X' && r.ev != null).sort((a, b) => b.ev - a.ev)[0];
+  return { list: [...new Set(out)].slice(0, 4), top };
+}
+const wkArrow = (a, b, better = 1, eps = 0.005) => (a == null || b == null || Math.abs(a - b) < eps) ? '<span class="wk-ar eq">—</span>'
+  : `<span class="wk-ar ${(a > b) === (better > 0) ? 'up' : 'dn'}" title="vs his season before this week">${a > b ? '▲' : '▼'}</span>`;
+
+async function pageWeek(key, monArg) {
+  setNav('');
+  const i = S.pidx.get(key);
+  if (i == null) { app.innerHTML = '<p class="err">Player not found.</p>'; return; }
+  const p = S.players[i], weeks = await hitWeeks(i);
+  const head = (sub, nav) => `<div class="phead"><div><span class="eyebrow">Weekly report${sub ? ' · ' + sub : ''}</span><h1><a class="plain" href="#player-${esc(key)}">${p.num != null ? `<span class="jersey">#${esc(p.num)}</span>` : ''}${esc(niceName(p.n))}</a></h1></div>${nav || ''}</div>`;
+  if (!weeks.length) { app.innerHTML = head('', `<div class="controls"><a class="btn" href="#player-${esc(key)}">Profile ›</a></div>`) + '<p class="empty">No at-bats tracked yet, so there is no weekly report.</p>'; return; }
+  let w = monArg ? weeks.filter(x => x.mon === monArg).pop() : null; w = w || weeks[weeks.length - 1];
+  const at = weeks.indexOf(w), prev = weeks[at - 1], next = weeks[at + 1];
+  const { se, rows, mon } = w, sid = w.sid;
+  const seasonRows = se.byH.get(i) || [], before = seasonRows.filter(r => se.games[r.g].d < mon), endDay = addDays(mon, 6);
+  const toDate = seasonRows.filter(r => se.games[r.g].d <= endDay);
+  const wk = stats(rows), sea = stats(toDate), bef = stats(before);
+  const games = [...new Set(rows.map(r => r.g))].sort((a, b) => se.games[a].d.localeCompare(se.games[b].d) || a - b);
+  const nav = `<div class="controls">${prev ? `<a class="btn" href="#week-${esc(key)}-${prev.mon}">‹ ${esc(fmtShort(prev.mon))}</a>` : ''}${next ? `<a class="btn" href="#week-${esc(key)}-${next.mon}">${esc(fmtShort(next.mon))} ›</a>` : ''}<a class="btn" href="#player-${esc(key)}">Profile ›</a></div>`;
+  // pillars: this week vs season to date
+  const pv = pillarValues(i, se, sea), weekVal = { ratio: wk.BB + wk.HBP - wk.K, hhPct: wk.bbe ? wk.hhPct : null, woba: wk.PA ? wk.woba : null, k2win: wk.k2PA ? wk.k2win : null };
+  const befVal = { ratio: null, hhPct: bef.hhPct, woba: bef.woba, k2win: bef.k2win };
+  const okOf = (d, v) => v == null ? null : d.strict ? v > d.goal : v >= d.goal;
+  let met = 0, cnt = 0;
+  const pillRows = PILLARS.map(d => {
+    const sv = pv[d.k].v, ok = okOf(d, sv); if (ok != null) { cnt++; if (ok) met++; }
+    const wv = d.k in weekVal ? weekVal[d.k] : undefined;
+    const wcell = wv === undefined ? '<span class="muted" title="Execution chart is season totals only">season only</span>' : wv == null ? '—' : `<b>${d.fmt(wv)}</b> ${d.k !== 'ratio' ? wkArrow(wv, befVal[d.k]) : ''}`;
+    return `<tr><td class="l">${esc(d.label)}</td><td>${wcell}</td><td>${sv == null ? '—' : d.fmt(sv)}</td><td class="muted">${esc(d.goalTxt)}</td><td>${ok == null ? '' : ok ? '<span class="wk-ok">✓</span>' : '<span class="muted">·</span>'}</td></tr>`;
+  }).join('');
+  const hl = weekHighlights(rows, se);
+  // focus for that week, personal goals
+  const focusList = p.bc ? await loadFocus(key) : [];
+  const fo = focusList.find(f => (f.week || mondayOf(String(f.at).slice(0, 10))) === mon) || focusList.find(f => String(f.at).slice(0, 10) <= endDay);
+  const mine = p.bc ? await loadGoals(key) : null;
+  const goals = (mine?.goals || []).filter(g => g.text || g.stat);
+  const gameHtml = games.map(g => {
+    const G = se.games[g], rs = rows.filter(r => r.g === g), st = stats(rs), opp = G.opp ? `${G.home ? 'vs' : '@'} ${teamName(G.opp)}` : 'Intrasquad';
+    const pas = groupPAs(rs).map(pa => { const l = pa.rows[pa.rows.length - 1], res = l.r || '', good = ['1B', '2B', '3B', 'HR', 'BB', 'HBP'].includes(res);
+      return res ? `<span class="lg-pa${good ? ' good' : res === 'K' ? ' bad' : ''}"><b>${esc(RES_NAME[res] || res)}</b>${l.c === 'X' && l.ev != null ? ` · ${l.ev.toFixed(0)}` : ''}</span>` : ''; }).join('');
+    return `<div class="wk-gm"><div class="wk-gh"><a href="#pg-${sid}-${g}-hit-${esc(key)}"><b>${esc(new Date(G.d + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }))}</b></a>
+      <span class="muted">${esc(opp)}</span><span class="wk-ln">${st.H}-${st.AB}${st.BB + st.HBP ? `, ${st.BB + st.HBP} BB/HBP` : ''}${st.K ? `, ${st.K} K` : ''}</span></div><div class="lg-pas">${pas}</div></div>`;
+  }).join('');
+  const q = groupPAs(rows).flatMap(pa => paQueue(pa.rows, `${fmtShort(se.games[pa.rows[0].g].d)} · ${niceName(pname(pa.rows[0].h))} vs ${niceName(pname(pa.rows[0].p))}, ${pa.rows[0].top ? 'Top' : 'Bot'} ${pa.rows[0].inn}`, 'hit'));
+  const tiles = [[`${wk.H}-${wk.AB}`, 'H-AB'], [F.int(wk['2B'] + wk['3B'] + wk.HR), 'XBH'], [F.int(wk.BB + wk.HBP), 'BB + HBP'], [F.int(wk.K), 'SO'], [F.avg(wk.woba), 'wOBA'], [wk.maxEV != null ? F.f1(wk.maxEV) : '—', 'Max EV']];
+  app.innerHTML = head(`Week of ${fmtWeekRange(mon)} · ${esc(se.label)}`, nav) + `
+  <section class="panel wk"><div class="panel-h"><h2>The week</h2><span class="note">${games.length} game${games.length === 1 ? '' : 's'} · ${wk.PA} PA</span></div>
+    <div class="strip lg-strip">${tiles.map(([v, l]) => `<div class="tile"><div class="tile-v">${v}</div><div class="tile-l">${l}</div></div>`).join('')}</div>
+    ${hl.list.length || hl.top ? `<p class="wk-hl">${hl.list.length ? `Highlights: ${hl.list.join(', ')}.` : ''}${hl.top ? `${hl.list.length ? '<br>' : ''}Hardest-hit ball: <b>${hl.top.ev.toFixed(1)} mph</b> (${esc((RES_NAME[hl.top.r] || 'in play').toLowerCase())}) off ${esc(niceName(pname(hl.top.p)))}'s ${esc((PT[hl.top.pt]?.n || 'pitch').toLowerCase())}, ${esc(fmtShort(se.games[hl.top.g].d))}.` : ''}</p>` : ''}</section>
+  <section class="panel wk"><div class="panel-h"><h2>Pillars</h2><span class="note">${cnt ? `<b>${met} of ${cnt}</b> met for the season to date` : ''}</span></div>
+    <div class="tbl-wrap"><table class="wk-pt"><thead><tr><th class="l nosort">Pillar</th><th class="nosort">This week</th><th class="nosort">Season</th><th class="nosort">Goal</th><th class="nosort"></th></tr></thead><tbody>${pillRows}</tbody></table></div>
+    <p class="muted small" style="margin:8px 0 0">▲▼ = this week compared with his season before it. 3&lt;2 and 3-2 come from the execution chart, which only has season totals.</p></section>
+  ${p.bc ? `<section class="panel focus"><div class="panel-h"><h2>Development focus</h2>${fo ? `<span class="note">${esc(fmtWeek(fo.week || weekOf(fo.at)))}</span>` : ''}</div>
+    ${fo ? `<div class="fo-cur">${planText(fo.focus)}${fileLinks(fo.files)}<div class="muted small">${esc([fo.by, fo.at && new Date(fo.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })].filter(Boolean).join(' · '))}</div></div>` : '<p class="muted" style="margin:0">No development focus written for this week.</p>'}</section>` : ''}
+  <section class="panel wk"><div class="panel-h"><h2>Game by game</h2><span class="controls" style="margin:0">${q.length ? vbtn(q, `Watch all at-bats (${groupPAs(rows).length})`, 'btn vbtn-hi') : ''}</span></div>${gameHtml}</section>
+  ${goals.length ? `<section class="panel wk"><div class="panel-h"><h2>Personal goals</h2><span class="note">Season to date</span></div>${goals.map(g => {
+    const s = GS[g.stat]; if (!s || g.target == null) return `<div class="wk-goal"><span>${esc(g.text)}</span><span class="muted">written goal</span></div>`;
+    const v = sea[s.k], dir = g.op === 'le' ? -1 : g.op === 'ge' ? 1 : s.dir, ok = v == null ? null : dir > 0 ? v >= g.target : v <= g.target;
+    return `<div class="wk-goal"><span>${esc(g.text || s.l)} <span class="muted small">${esc(s.l)} ${dir > 0 ? '≥' : '≤'} ${gFmt(s.u, g.target)}</span></span><span><b>${gFmt(s.u, v)}</b> ${ok == null ? '' : ok ? '<span class="wk-ok">✓</span>' : '<span class="muted">·</span>'}</span></div>`; }).join('')}</section>` : ''}`;
+}
+
+// coaches: the whole team's week
+async function pageWeekly(monArg) {
+  setNav('');
+  const se = await loadSeason(S.season);
+  const bcRows = se.rows.filter(r => isBC(S.players[r.h]?.t));
+  const mons = [...new Set(bcRows.map(r => mondayOf(se.games[r.g].d)))].sort();
+  const top = `<div class="phead"><div><span class="eyebrow">Coaches · ${esc(se.label)}</span><h1>Weekly reports</h1></div><div class="controls">${seasonSelect('wk-season', v => { setSeason(v); location.hash = '#weekly'; route(); })}</div></div>`;
+  if (!mons.length) { app.innerHTML = top + '<p class="empty">No BC at-bats in this season.</p>'; return; }
+  const mon = mons.includes(monArg) ? monArg : mons[mons.length - 1], at = mons.indexOf(mon), end = addDays(mon, 6);
+  const wkRows = bcRows.filter(r => { const d = se.games[r.g].d; return d >= mon && d <= end; });
+  const list = [...new Set(wkRows.map(r => r.h))].map(i => { const rs = wkRows.filter(r => r.h === i), st = stats(rs); return { i, name: S.players[i].n, ...st, ratio: st.BB + st.HBP - st.K, hab: `${st.H}-${st.AB}`, k2: st.k2PA ? st.k2W / st.k2PA : null }; }).filter(o => o.PA > 0);
+  const tm = stats(wkRows);
+  app.innerHTML = top + `<div class="controls">${at > 0 ? `<a class="btn" href="#weekly-${mons[at - 1]}">‹ ${esc(fmtShort(mons[at - 1]))}</a>` : ''}<b style="align-self:center">Week of ${esc(fmtWeekRange(mon))}</b>${at < mons.length - 1 ? `<a class="btn" href="#weekly-${mons[at + 1]}">${esc(fmtShort(mons[at + 1]))} ›</a>` : ''}</div>
+    <div class="strip lg-strip" style="margin-bottom:14px">${[[`${tm.H}-${tm.AB}`, 'Team H-AB'], [F.avg(tm.woba), 'wOBA'], [(tm.BB + tm.HBP - tm.K > 0 ? '+' : '') + (tm.BB + tm.HBP - tm.K), 'Ratio'], [tm.bbe ? Math.round(100 * tm.hhPct) + '%' : '—', 'Hard Hit%'], [tm.k2PA ? Math.round(100 * tm.k2W / tm.k2PA) + '%' : '—', '2K Win%']].map(([v, l]) => `<div class="tile"><div class="tile-v">${v}</div><div class="tile-l">${l}</div></div>`).join('')}</div>
+    ${table('t-weekly', [nameCol, C.PA, { k: 'hab', label: 'H-AB', get: o => o.H, html: o => o.hab }, C['2B'], C['3B'], C.HR, C.BB, C.K, { k: 'ratio', label: 'Ratio', fmt: v => (v > 0 ? '+' : '') + v }, C.woba, C.hhPct,
+      { k: 'k2', label: '2K Win', get: o => o.k2, html: o => o.k2PA ? `${o.k2W}/${o.k2PA}` : '—' }, C.maxEV, { k: 'rep', label: '', l: true, get: () => 0, html: o => `<a class="loglink" href="#week-${esc(S.players[o.i].k)}-${mon}">Report ›</a>` }], list, { sort: 'PA' })}`;
+}
+
 async function pagePlayer(key) {
   setNav('');
   const i = S.pidx.get(key);
@@ -2330,7 +2440,7 @@ async function pagePlayer(key) {
       <div class="bio">${p.pos ? `<span><b>${esc(p.pos)}</b></span>` : ''}${p.cls ? `<span><b>${esc(p.cls)}</b></span>` : ''}${p.ht ? `<span><b>${esc(p.ht)}, ${esc(p.wt)} lb</b></span>` : ''}${p.home ? `<span>${esc(p.home)}</span>` : ''}${p.b ? `<span>Bats <b>${esc(p.b)}</b></span>` : ''}${p.th ? `<span>Throws <b>${esc(p.th)}</b></span>` : ''}
         ${hitS.length || pitS.length ? `<span>Seasons <b>${[...new Set([...hitS, ...pitS])].sort((a, b) => order(a) - order(b)).map(seasonLabel).join(', ')}</b></span>` : '<span>No games tracked yet</span>'}</div>
     </div>
-    <div class="controls">${both ? segmented('pl-role', [['hit', 'Hitting'], ['pit', 'Pitching']], role, v => { ui.role = v; route(); }) : ''}
+    <div class="controls">${p.bc && hitS.length ? `<a class="btn" href="#week-${esc(key)}">Weekly report ›</a>` : ''}${both ? segmented('pl-role', [['hit', 'Hitting'], ['pit', 'Pitching']], role, v => { ui.role = v; route(); }) : ''}
       ${seasons.length ? `<label for="pl-season">Season</label>${seasonSelect('pl-season', v => { ui.season = v; route(); }, seasons)}` : ''}</div></div>`;
   const fo = p.bc ? focusPanel(key, p, await loadFocus(key), ui) : '';
   if (!seasons.length) { app.innerHTML = head + fo + '<p class="empty">No tracked data yet.</p>'; bindFocus(key, p, ui); return; }
@@ -3482,6 +3592,8 @@ async function route() {
     else if (h === 'games') await pageGames();
     else if (h.startsWith('game-')) { const m = h.match(/^game-(.+)-(\d+)$/); if (m) await pageGame(m[1], +m[2]); }
     else if (h.startsWith('player-')) await pagePlayer(h.slice(7));
+    else if (h.startsWith('weekly')) await pageWeekly(h.slice(7) || null);
+    else if (h.startsWith('week-')) { const m = h.match(/^week-(.+?)(?:-(\d{4}-\d{2}-\d{2}))?$/); if (m) await pageWeek(m[1], m[2] || null); }
     else if (h.startsWith('pg-')) { const m = h.match(/^pg-(\d{4}-(?:spring|fall))-(\d+)-(hit|pit)-(.+)$/); if (m) await pagePlayerGame(m[1], +m[2], m[3], m[4]); }
     else if (h === 'search') await pageSearch();
     else if (h === 'scout') await pageScout();
