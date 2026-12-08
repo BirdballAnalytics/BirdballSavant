@@ -585,3 +585,4 @@ table.df-t td.df-tot { font-weight: 800; }
 .pl-board .leaders { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 @media (max-width: 980px) { .pl-board .leaders { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 600px) { .pl-board .leaders { grid-template-columns: minmax(0, 1fr); } }
+.leaders .lcard h3 { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }

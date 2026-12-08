@@ -1379,6 +1379,8 @@ async function pageHome() {
       <div class="lcard"><h3>xwOBA</h3><ol>${top(qh, 'xwoba', 5, -1, F.avg)}</ol></div>
       <div class="lcard"><h3>Avg Exit Velo</h3><ol>${top(qh, 'avgEV', 5, -1, F.f1)}</ol></div>
       <div class="lcard"><h3>Max Exit Velo</h3><ol>${top(qh, 'maxEV', 5, -1, F.f1)}</ol></div>
+      <div class="lcard"><h3>Barrel %<span class="muted small" style="font-weight:400">10+ batted balls</span></h3><ol>${[...qh].filter(o => o.bbe >= 10 && o.brlPct != null).sort((a, b) => b.brlPct - a.brlPct || b.brl - a.brl).slice(0, 5)
+        .map((o, i) => `<li><span class="rk">${i + 1}</span><span class="nm">${plink(o.i)}</span><span class="vl">${F.pct(o.brlPct)}% <span class="muted small" style="font-weight:400">${o.brl}/${o.bbe}</span></span></li>`).join('') || '<li class="muted">No qualifiers yet</li>'}</ol></div>
     </div>
   </section>
 
