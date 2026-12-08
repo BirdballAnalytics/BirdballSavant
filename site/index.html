@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>BirdballSavant</title>
-<meta name="description" content="Boston College Baseball TrackMan data: leaderboards, player pages, pitch arsenals and batted-ball metrics.">
+<meta name="description" content="Boston College Baseball TrackMan data: hitting leaderboards, player pages, defense and batted-ball metrics.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -33,7 +33,6 @@
     <nav class="nav" id="nav" aria-label="Main">
       <a href="#home" data-tab="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Home</span></a>
       <a href="#hitting" data-tab="hitting"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 3.5c-.8-.8-2-.7-2.8.1L7.4 14.2l2.4 2.4L20.4 6.3c.8-.8.9-2 .1-2.8z"/><path d="m7.4 14.2-3.6 4 2 2 4-3.6"/><circle cx="6" cy="7" r="2.4"/></svg><span>Hitting</span></a>
-      <a href="#pitching" data-tab="pitching"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M7.2 5.2c1.7 1.9 2.6 4.3 2.6 6.8s-.9 4.9-2.6 6.8M16.8 5.2c-1.7 1.9-2.6 4.3-2.6 6.8s.9 4.9 2.6 6.8"/></svg><span>Pitching</span></a>
       <a href="#defense" data-tab="defense"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.4 7.5 9.5 4.3-1.1 7.5-4.9 7.5-9.5V6z"/><path d="m8.8 12 2.2 2.2 4.4-4.4"/></svg><span>Defense</span></a>
       <a href="#video" data-tab="video"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m10 9 5 3-5 3z"/></svg><span>Video</span></a>
       <a href="#profile" data-tab="profile"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4 4-6 8-6s7.2 2 8 6"/></svg><span>Profile</span></a>
@@ -53,7 +52,6 @@
 <nav class="tabbar" id="tabbar" aria-label="App tabs">
   <a href="#home" data-tab="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Home</span></a>
   <a href="#hitting" data-tab="hitting"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 3.5c-.8-.8-2-.7-2.8.1L7.4 14.2l2.4 2.4L20.4 6.3c.8-.8.9-2 .1-2.8z"/><path d="m7.4 14.2-3.6 4 2 2 4-3.6"/><circle cx="6" cy="7" r="2.4"/></svg><span>Hitting</span></a>
-  <a href="#pitching" data-tab="pitching"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M7.2 5.2c1.7 1.9 2.6 4.3 2.6 6.8s-.9 4.9-2.6 6.8M16.8 5.2c-1.7 1.9-2.6 4.3-2.6 6.8s.9 4.9 2.6 6.8"/></svg><span>Pitching</span></a>
   <a href="#defense" data-tab="defense"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.4 7.5 9.5 4.3-1.1 7.5-4.9 7.5-9.5V6z"/><path d="m8.8 12 2.2 2.2 4.4-4.4"/></svg><span>Defense</span></a>
   <a href="#video" data-tab="video"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m10 9 5 3-5 3z"/></svg><span>Video</span></a>
   <a href="#profile" data-tab="profile"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4 4-6 8-6s7.2 2 8 6"/></svg><span>Profile</span></a>

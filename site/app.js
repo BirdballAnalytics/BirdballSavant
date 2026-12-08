@@ -1035,30 +1035,24 @@ function playerBatCharts(i, se) {
 }
 
 /* ---------- pages ---------- */
-// Same layout everywhere: Home / Hitting / Pitching / Video / Profile tabs (top menu on desktop, bottom bar on phones);
-// everything except Glossary lives under the Hitting or Pitching tab.
+// Same layout everywhere: Home / Hitting / Defense / Video / Profile tabs (top menu on desktop, bottom bar on phones);
+// everything except Glossary lives under the Hitting tab. (BC pitching was removed from the site.)
 const isApp = () => document.documentElement.classList.contains('standalone');
 const SUBNAV = {
   hitting: [['hitting', 'Leaderboard'], ['scout', 'Scouting'], ['spray', 'Spray chart'], ['games', 'Games'], ['search', 'Pitch search'], ['ncaa', 'NCAA']],
-  pitching: [['pitching', 'Leaderboard'], ['arsenal', 'Arsenals'], ['games', 'Games'], ['search', 'Pitch search'], ['ncaa', 'NCAA']],
 };
-const SEC_OF = { hitting: 'hitting', spray: 'hitting', scout: 'hitting', pitching: 'pitching', arsenal: 'pitching' };
+const SEC_OF = { hitting: 'hitting', spray: 'hitting', scout: 'hitting' };
 function sectionFor(h) {   // which tab a page belongs to (null = Home / Video / Profile / Glossary)
   if (SEC_OF[h]) return SEC_OF[h];
-  if (['games', 'search', 'ncaa'].includes(h) || h.startsWith('game-')) return S.section || 'hitting';
-  if (h.startsWith('ncaa-p-')) return h.includes('-pitching-') ? 'pitching' : 'hitting';
-  if (h.startsWith('scout-')) return 'hitting';
-  if (h.startsWith('pg-')) return /-pit-/.test(h) ? 'pitching' : 'hitting';
+  if (['games', 'search', 'ncaa'].includes(h) || h.startsWith('game-') || h.startsWith('ncaa-p-') || h.startsWith('scout-') || h.startsWith('pg-')) return 'hitting';
   return null;
 }
 function enterSection(sec, page) {   // a sub-tab was tapped: point shared pages at this side
-  S.section = sec; ls.set('section', sec);
-  if (page === 'search') { const f = S.ui.search || (S.ui.search = { pit: '', bat: '', pt: '', call: '', res: '', bs: '', th: '', count: '', minEV: '', team: 'bcp' }); f.team = sec === 'hitting' ? 'bch' : 'bcp'; f.pit = f.bat = ''; }
-  if (page === 'ncaa') S.ncaaSide = sec;
+  S.section = 'hitting'; ls.set('section', 'hitting');
 }
 function drawSubnav(h) {
   const el = $('#subnav'); if (!el) return;
-  const page = h && h.startsWith('scout-') ? 'scout' : (h || 'home'), sec = SUBNAV[S.section] && (SUBNAV.hitting.concat(SUBNAV.pitching).some(([k]) => k === page)) ? sectionFor(page) : null;
+  const page = h && h.startsWith('scout-') ? 'scout' : (h || 'home'), sec = SUBNAV[S.section] && (SUBNAV.hitting.some(([k]) => k === page)) ? sectionFor(page) : null;
   if (!sec) { el.hidden = true; el.innerHTML = ''; return; }
   const items = SUBNAV[sec].filter(([k]) => k !== 'ncaa' || (S.meta.ncaa?.years || []).length);
   el.innerHTML = items.map(([k, l]) => `<a href="#${k}" data-sec="${sec}" data-page="${k}" class="${k === page ? 'on' : ''}">${l}</a>`).join('');
@@ -1067,7 +1061,7 @@ function drawSubnav(h) {
 }
 document.addEventListener('click', e => {
   const a = e.target.closest('#subnav a, #tabbar a, #nav a'); if (!a) return;
-  const sec = a.dataset.sec || (a.dataset.tab === 'hitting' || a.dataset.tab === 'pitching' ? a.dataset.tab : null);
+  const sec = a.dataset.sec || (a.dataset.tab === 'hitting' ? 'hitting' : null);
   if (sec) enterSection(sec, a.dataset.page || a.dataset.tab);
 });
 
@@ -1080,15 +1074,15 @@ function setNav(r) {
 }
 
 /* ---------- Profile tab: a player picks their name once (saved on this device) ---------- */
-const roleOf = p => (p.hit.length && p.pit.length ? 'Two-way' : p.pit.length ? 'Pitcher' : (!p.hit.length && /P$/i.test(p.pos || '')) ? 'Pitcher' : 'Hitter');
+// Position players: anyone with BC at-bats, plus roster players without data yet who aren't pitchers
+const isHitter = p => p.bc && (p.hit.length > 0 || (p.ro && !/^[RL]HP$|^P$/i.test(p.pos || '')));
 async function latestGameOf(i) {
   const p = S.players[i], key = p.k, order = id => S.meta.seasons.findIndex(s => s.id === id);
-  const sids = [...new Set([...p.hit, ...p.pit])].filter(id => order(id) >= 0).sort((a, b) => order(b) - order(a));
+  const sids = p.hit.filter(id => order(id) >= 0).sort((a, b) => order(b) - order(a));
   for (const sid of sids) {
     const se = await loadSeason(sid); let best = null;
-    for (const [role, rows] of [['hit', se.byH.get(i) || []], ['pit', se.byP.get(i) || []]])
-      for (const r of rows) { const g = se.games[r.g]; if (!g || g.nt) continue; if (!best || g.d > best.g.d || (g.d === best.g.d && r.g > best.gi)) best = { g, gi: r.g, role }; }
-    if (best) return { href: `#pg-${sid}-${best.gi}-${best.role}-${key}`, label: `${fmtDate(best.g.d)} ${best.g.opp ? `${best.g.home ? 'vs' : '@'} ${teamName(best.g.opp)}` : 'Intrasquad'}` };
+    for (const r of se.byH.get(i) || []) { const g = se.games[r.g]; if (!g || g.nt) continue; if (!best || g.d > best.g.d || (g.d === best.g.d && r.g > best.gi)) best = { g, gi: r.g }; }
+    if (best) return { href: `#pg-${sid}-${best.gi}-hit-${key}`, label: `${fmtDate(best.g.d)} ${best.g.opp ? `${best.g.home ? 'vs' : '@'} ${teamName(best.g.opp)}` : 'Intrasquad'}` };
   }
   return null;
 }
@@ -1108,14 +1102,14 @@ async function pageProfile() {
 function profilePicker(cur) {
   setNav('');
   const last = S.meta.seasons[S.meta.seasons.length - 1].id;
-  const recent = p => p.ro || p.hit.includes(last) || p.pit.includes(last);
-  const list = S.players.filter(p => p.bc && (p.hit.length || p.pit.length || p.ro))
+  const recent = p => p.ro || p.hit.includes(last);
+  const list = S.players.filter(isHitter)
     .sort((a, b) => (recent(b) - recent(a)) || String(a.n).localeCompare(String(b.n)));
   const card = p => `<button type="button" class="me-pick${p.k === cur ? ' on' : ''}" data-k="${esc(p.k)}" data-s="${esc(niceName(p.n).toLowerCase())}">
-      <span class="num">${p.num != null ? '#' + esc(p.num) : ''}</span><span class="who"><b>${esc(niceName(p.n))}</b><span class="role">${roleOf(p)}${recent(p) ? '' : ' · earlier seasons'}</span></span></button>`;
+      <span class="num">${p.num != null ? '#' + esc(p.num) : ''}</span><span class="who"><b>${esc(niceName(p.n))}</b><span class="role">${esc(p.pos || 'Hitter')}${recent(p) ? '' : ' · earlier seasons'}</span></span></button>`;
   app.innerHTML = `<div class="phead"><div><span class="eyebrow">Profile</span><h1>${cur ? 'Change your profile' : 'Who are you?'}</h1></div></div>
     <p class="muted" style="margin-top:0">Pick your name to save it as your profile. It's saved on this phone, so the Profile tab opens straight to your page.</p>
-    ${['hit', 'pit'].map(k => `<div class="me-coach"><span class="muted small">${k === 'hit' ? 'Hitting coaches' : 'Pitching coaches'}</span>${COACHES.filter(c => c.kind === k).map(c => `<button type="button" class="me-pick${cur === 'coach:' + c.id ? ' on' : ''}" data-k="coach:${c.id}" data-s="${esc(c.name.toLowerCase())}"><span class="num">★</span><span class="who"><b>${esc(c.name)}</b><span class="role">${COACH[k]}</span></span></button>`).join('')}</div>`).join('')}
+    ${['hit'].map(k => `<div class="me-coach"><span class="muted small">Coaches</span>${COACHES.filter(c => c.kind === k).map(c => `<button type="button" class="me-pick${cur === 'coach:' + c.id ? ' on' : ''}" data-k="coach:${c.id}" data-s="${esc(c.name.toLowerCase())}"><span class="num">★</span><span class="who"><b>${esc(c.name)}</b><span class="role">${COACH[k]}</span></span></button>`).join('')}</div>`).join('')}
     <span class="muted small">Players</span>
     <input type="search" class="me-q" id="me-q" placeholder="Search your name" autocomplete="off">
     <div class="me-list" id="me-list">${list.map(card).join('') || '<p class="empty">No BC players yet.</p>'}</div>
@@ -1129,12 +1123,11 @@ function profilePicker(cur) {
 }
 
 /* ---------- Coach dashboards (Profile tab → "I'm a coach") ---------- */
-const COACH = { hit: 'Hitting coach', pit: 'Pitching coach' };
-// Coaching staff on the Profile tab: each one opens the hitting or pitching dashboard
+const COACH = { hit: 'Hitting coach' };
+// Coaching staff on the Profile tab: each one opens the hitting dashboard
 const COACHES = [
   { id: 'creegan', name: 'John Creegan', kind: 'hit' }, { id: 'antonelli', name: 'Matt Antonelli', kind: 'hit' },
   { id: 'housinger', name: 'Jack Housinger', kind: 'hit' }, { id: 'jaksa', name: 'Nick Jaksa', kind: 'hit' },
-  { id: 'burdi', name: 'Nick Burdi', kind: 'pit' }, { id: 'wilder', name: 'Holden Wilder', kind: 'pit' },
 ];
 const coachOf = me => COACHES.find(c => me === 'coach:' + c.id) || null;
 function spark(vals, better = 1) {
@@ -1160,7 +1153,7 @@ function lbCard(title, tip, list, { better = 1, fmt, sub, min = '' } = {}) {
     ${rows.length ? `<ol class="lb-list">${rows.slice(0, 5).map(li).join('')}</ol>${rows.length > 5 ? `<details class="lb-more"><summary>All ${rows.length}</summary><ol class="lb-list" start="6">${rows.slice(5).map((o, k) => li(o, k + 5)).join('')}</ol></details>` : ''}`
       : '<p class="muted small" style="margin:6px 0 0">No data yet this season.</p>'}</div>`;
 }
-function bcGamesOf(se, side) {   // [{g, gi, rows}] in date order, BC hitting (side 'h') or pitching (side 'p')
+function bcGamesOf(se, side) {   // [{g, gi, rows}] in date order, BC hitting (side 'h')
   const by = new Map();
   for (const r of se.rows) { if (!isBC(S.players[r[side]]?.t)) continue; if (!by.has(r.g)) by.set(r.g, []); by.get(r.g).push(r); }
   return [...by].map(([gi, rows]) => ({ g: se.games[gi], gi, rows })).filter(o => o.g).sort((a, b) => a.g.d.localeCompare(b.g.d) || a.gi - b.gi);
@@ -1170,9 +1163,9 @@ const oppTxt = g => (g.opp ? `${g.home ? 'vs' : '@'} ${teamName(g.opp)}` : 'Intr
 async function pageCoach(kind, who) {
   setNav('');
   const se = await loadSeason(S.season);
-  const head = `<div class="phead"><div><span class="eyebrow">${esc(seasonLabel(S.season))} · ★ ${who ? esc(who) + ' · ' : ''}${COACH[kind]}</span><h1>${kind === 'hit' ? 'Hitting' : 'Pitching'} dashboard</h1></div>
+  const head = `<div class="phead"><div><span class="eyebrow">${esc(seasonLabel(S.season))} · ★ ${who ? esc(who) + ' · ' : ''}${COACH[kind]}</span><h1>Hitting dashboard</h1></div>
     <div class="controls">${seasonSelect('co-season', v => { setSeason(v); route(); })}<button type="button" class="btn" id="me-change">Change</button></div></div>`;
-  app.innerHTML = head + (kind === 'hit' ? coachHitting(se) : coachPitching(se));
+  app.innerHTML = head + coachHitting(se);
   $('#me-change').onclick = () => { S.ui.pickProfile = true; route(); };
 }
 
@@ -1291,76 +1284,63 @@ function coachHitting(se) {
   return glance + teamGoalsPanel(se, allRows) + trends + boards;
 }
 
-function coachPitching(se) {
-  const games = bcGamesOf(se, 'p');
-  if (!games.length) return '<p class="empty">No BC pitching in this season yet.</p>';
-  const last = games[games.length - 1], L = last.rows;
-  const allRows = se.rows.filter(r => isBC(S.players[r.p]?.t) && !r.nt);
-  const fbAvg = new Map();
-  const isStrike = r => ['C', 'S', 'F', 'X'].includes(r.c);
-  const pit = [...new Set(L.map(r => r.p))].map(i => {
-    const rs = L.filter(r => r.p === i), st = stats(rs), ps = pitchShape(rs), sea = pitchShape(se.byP.get(i) || []);
-    fbAvg.set(i, sea.fbVelo);
-    return { i, name: S.players[i].n, ...st, ...ps, strike: rs.length ? rs.filter(isStrike).length / rs.length : null, fbSeason: sea.fbVelo };
-  });
-  const q = gameEveryQueue(last.g, se.rows.filter(r => r.g === last.gi));
-  const tst = stats(L);
-  const tiles = [[F.ip(tst.outs), 'IP'], [F.int(tst.pitches), 'Pitches'], [F.int(tst.K), 'SO'], [F.int(tst.BB + tst.HBP), 'BB + HBP'], [F.int(tst.H), 'H'],
-    [L.length ? F.pct(L.filter(isStrike).length / L.length) + '%' : '—', 'Strike %'], [tst.csw != null ? F.pct(tst.csw) + '%' : '—', 'CSW %']];
-  const velo = o => (o.fbVelo == null ? '—' : `${F.f1(o.fbVelo)} ${deltaTag(o.fbVelo, o.fbSeason, 1, F.f1, 'mph')}`);
-  const glance = `<section class="panel"><div class="panel-h"><h2>Last game · ${esc(fmtDate(last.g.d))} ${esc(oppTxt(last.g))}</h2>
-      <span class="controls" style="margin:0">${q.length ? vbtn(q, `Watch every pitch (${q.length})`, 'btn vbtn-hi') : ''}<a class="btn" href="#game-${se.id}-${last.gi}">Game recap ›</a></span></div>
-    <div class="strip">${tiles.map(([v, l]) => `<div class="tile"><div class="tile-v">${v}</div><div class="tile-l">${l}</div></div>`).join('')}</div>
-    ${table('t-co-plast', [nameCol, C.ip, { k: 'PA', label: 'BF', fmt: F.int }, C.pitches, C.K, { k: 'bbh', label: 'BB+HBP', get: o => o.BB + o.HBP, fmt: F.int }, C.H,
-      { k: 'strike', label: 'Strike %', fmt: F.pct }, C.csw, { k: 'fbVelo', label: 'FB velo (vs avg)', html: velo }, { k: 'maxVelo', label: 'Max', fmt: F.f1 },
-      { k: 'pbp', label: '', l: true, get: () => 0, html: o => `<a class="loglink" href="#pg-${se.id}-${last.gi}-pit-${esc(S.players[o.i].k)}">Pitch by pitch ›</a>` }], pit, { nosort: true })}</section>`;
 
-  // --- workload: last outing, rest, pitches in the last 7 days (from today)
-  const today = new Date(); today.setHours(0, 0, 0, 0);
-  const daysAgo = d => { const [y, m, dd] = d.split('-').map(Number); return Math.round((today - new Date(y, m - 1, dd)) / 864e5); };
-  const work = [];
-  for (const [i, rows] of se.byP) {
-    if (!S.players[i].bc) continue;
-    const by = new Map(); rows.forEach(r => { const g = se.games[r.g]; if (!g) return; const o = by.get(r.g) || { d: g.d, gi: r.g, n: 0, nt: g.nt }; o.n++; by.set(r.g, o); });
-    const outs = [...by.values()].sort((a, b) => a.d.localeCompare(b.d) || a.gi - b.gi); if (!outs.length) continue;
-    const lo = outs[outs.length - 1], wk = outs.filter(o => daysAgo(o.d) <= 6);
-    const recentV = outs.slice(-3).flatMap(o => rows.filter(r => r.g === o.gi)), ps = pitchShape(recentV);
-    work.push({ i, name: S.players[i].n, last: lo.d, lastN: lo.n, rest: daysAgo(lo.d), wkN: sum(wk.map(o => o.n)), wkApp: wk.length, apps: outs.length, fb3: ps.fbVelo, fbS: pitchShape(rows).fbVelo });
-  }
-  work.sort((a, b) => b.last.localeCompare(a.last));
-  const anyRecent = work.some(o => o.rest <= 14);
-  const restTag = o => (o.rest <= 0 ? '<span class="dlt down">Today</span>' : o.rest === 1 ? '<span class="dlt down">1 day</span>' : o.rest <= 3 ? `<span class="dlt">${o.rest} days</span>` : `${o.rest > 60 ? '60+' : o.rest} days`);
-  const workload = `<section><div class="panel-h"><h2>Workload</h2><span class="note">${anyRecent ? 'Rest counted from today · 7-day totals include today' : `No BC outings in the last two weeks · last outings in ${esc(se.label)}`}</span></div>
-    ${table('t-co-work', [nameCol, { k: 'last', label: 'Last outing', l: true, html: o => esc(fmtDate(o.last)) }, { k: 'lastN', label: 'Pitches', fmt: F.int },
-      ...(anyRecent ? [{ k: 'rest', label: 'Rest', html: restTag, get: o => o.rest }, { k: 'wkN', label: 'Pitches (7 days)', fmt: F.int }, { k: 'wkApp', label: 'Outings (7 days)', fmt: F.int }] : []),
-      { k: 'apps', label: 'Outings', fmt: F.int }, { k: 'fb3', label: 'FB velo, last 3', html: o => (o.fb3 == null ? '—' : `${F.f1(o.fb3)} ${deltaTag(o.fb3, o.fbS, 1, F.f1, 'mph')}`) }], work, { sort: 'last' })}</section>`;
-
-  // --- leaderboards
-  const T = seasonPitchers(se), MINQ = Math.max(T.q, 15), qual = T.rows.filter(o => o.PA >= MINQ), pctFmt = v => `${F.pct(v)}%`, bf = o => `${o.n} BF`;
-  const strikeOf = i => { const rs = (se.byP.get(i) || []).filter(r => !r.nt); return rs.length >= 40 ? rs.filter(isStrike).length / rs.length : null; };
-  const cards = [
-    lbCard('K %', 'Strikeouts per batter faced', qual.map(o => ({ i: o.i, v: o.kPct, n: o.PA })), { fmt: pctFmt, sub: bf, min: `${MINQ}+ BF` }),
-    lbCard('BB %', 'Walks per batter faced. Lower is better', qual.map(o => ({ i: o.i, v: o.bbPct, n: o.PA })), { better: -1, fmt: pctFmt, sub: bf, min: `${MINQ}+ BF` }),
-    lbCard('Strike %', 'Called strikes, swings and balls in play per pitch', T.rows.map(o => ({ i: o.i, v: strikeOf(o.i), n: o.pitches })), { fmt: pctFmt, sub: o => `${o.n} pitches`, min: '40+ pitches' }),
-    lbCard('1st-pitch strike %', 'First pitch of the at-bat was a strike', qual.map(o => ({ i: o.i, v: o.fpStrike, n: o.PA })), { fmt: pctFmt, sub: bf, min: `${MINQ}+ BF` }),
-    lbCard('CSW %', 'Called strikes plus whiffs per pitch', T.rows.filter(o => o.pitches >= 40).map(o => ({ i: o.i, v: o.csw, n: o.pitches })), { fmt: pctFmt, sub: o => `${o.n} pitches`, min: '40+ pitches' }),
-    lbCard('Whiff %', 'Misses per swing', T.rows.filter(o => o.pitches >= 40).map(o => ({ i: o.i, v: o.whiff, n: o.pitches })), { fmt: pctFmt, sub: o => `${o.n} pitches`, min: '40+ pitches' }),
-    lbCard('xwOBA against', 'Expected wOBA allowed. Lower is better', qual.map(o => ({ i: o.i, v: o.xwoba, n: o.PA })), { better: -1, fmt: F.avg, sub: bf, min: `${MINQ}+ BF` }),
-    lbCard('FB velo', 'Average fastball velocity', T.rows.filter(o => o.fbVelo != null).map(o => ({ i: o.i, v: o.fbVelo, mx: o.fbMax })), { fmt: F.f1, sub: o => (o.mx ? `max ${F.f1(o.mx)}` : '') }),
+// Home: 6 pillars of BC offense leaderboard (same ranking rules as the weekly Top-5 graphic)
+//  - tied values share a rank (1, 1, 3); at 100% more chances ranks higher (3/3 > 2/2 > 1/1)
+//  - top 5 plus everyone tied with 5th; every rank-1 row is highlighted; TEAM = roster-wide totals
+function pillarBoards(se) {
+  const T = seasonHitters(se), ex = S.meta.execution?.[se.id], MINW = Math.max(T.q, 15);
+  const pct = v => Math.round(v * 100) + '%', fr = (a, b) => `${F.int(a)}/${F.int(b)}`;
+  const sgn = v => (v > 0 ? '+' + v : v < 0 ? '−' + Math.abs(v) : '0');
+  // execution chart, summed per player (a number can appear on two rows)
+  const exBy = k => { const m = new Map(); let A = 0, B = 0;
+    for (const r of ex?.rows || []) { const v = r.vals?.[k]; if (!v || !v[1]) continue; A += v[0]; B += v[1];
+      const i = r.k != null ? S.pidx.get(r.k) : undefined; if (i == null) continue;
+      const o = m.get(i) || [0, 0]; o[0] += v[0]; o[1] += v[1]; m.set(i, o); }
+    return { list: [...m].filter(([, o]) => o[0] >= 1).map(([i, o]) => ({ i, v: o[0] / o[1], n: o[1], sub: fr(o[0], o[1]) })), team: B ? { v: pct(A / B), sub: fr(A, B) } : null };
+  };
+  const tst = stats(se.rows.filter(r => isBC(S.players[r.h]?.t)));
+  const e3 = exBy('3lt2'), e32 = exBy('32');
+  const noEx = ex ? 'No chances yet' : 'No execution chart this season';
+  const B = [
+    { t: '3<2%', s: 'Execution chart', list: e3.list, team: e3.team, empty: noEx },
+    { t: 'Ratio', s: 'BB + HBP − K', list: T.rows.filter(o => o.BB + o.HBP >= 1).map(o => ({ i: o.i, v: o.BB + o.HBP - o.K, tb: o.BB + o.HBP, sub: `${o.K} K / ${o.BB + o.HBP} BB+HBP`, int: true })),
+      team: { v: sgn(tst.BB + tst.HBP - tst.K), sub: `${tst.K} K / ${tst.BB + tst.HBP} BB+HBP` } },
+    { t: 'Hard Hit%', s: '95+ mph exit velo', list: T.rows.filter(o => o.hh >= 1 && o.bbe).map(o => ({ i: o.i, v: o.hh / o.bbe, n: o.bbe, tb: o.avgEV || 0, sub: `${o.hh}/${o.bbe} BBE` })),
+      team: tst.bbe ? { v: pct(tst.hh / tst.bbe), sub: `${tst.hh}/${tst.bbe} BBE` } : null },
+    { t: 'wOBA', s: `Weighted on-base · ${MINW}+ PA`, list: T.rows.filter(o => o.PA >= MINW && o.woba != null).map(o => ({ i: o.i, v: o.woba, tb: o.PA, sub: `${o.PA} PA`, avg: true })),
+      team: tst.PA ? { v: F.avg(tst.woba), sub: `${tst.PA} PA` } : null },
+    { t: '3-2 Win%', s: 'Execution chart', list: e32.list, team: e32.team, empty: noEx },
+    { t: '2K Win%', s: 'On base or in play with 2 strikes', list: T.rows.filter(o => o.k2W >= 1).map(o => ({ i: o.i, v: o.k2W / o.k2PA, n: o.k2PA, sub: fr(o.k2W, o.k2PA) })),
+      team: tst.k2PA ? { v: pct(tst.k2W / tst.k2PA), sub: fr(tst.k2W, tst.k2PA) } : null },
   ];
-  const boards = `<section><div class="panel-h"><h2>Leaderboards</h2><span class="note">${esc(se.label)}</span></div><div class="lb-grid">${cards.join('')}</div></section>`;
-  return glance + workload + boards;
+  const card = b => {
+    const key = o => Math.round(o.v * 1e6) + (o.v >= 0.999999 && o.n != null && !o.int ? '|' + o.n : '');
+    const L = [...b.list].sort((x, y) => (y.v - x.v) || (x.v >= 0.999999 && !x.int ? (y.n || 0) - (x.n || 0) : 0) || ((y.n || 0) - (x.n || 0)) || ((y.tb || 0) - (x.tb || 0)));
+    let rk = 0; L.forEach((o, k) => { o.rk = k && key(o) === key(L[k - 1]) ? L[k - 1].rk : k + 1; rk = o.rk; });
+    const show = L.filter(o => o.rk <= 5);
+    const val = o => (o.int ? sgn(o.v) : o.avg ? F.avg(o.v) : pct(o.v));
+    const p = o => S.players[o.i];
+    const rows = show.map(o => `<a class="pl-row${o.rk === 1 ? ' lead' : ''}" href="#player-${esc(p(o).k)}"><span class="pl-rk">${o.rk}</span>
+        <span class="pl-nm">${p(o).num != null ? `<span class="pl-no">#${esc(p(o).num)}</span>` : ''}${esc(niceName(p(o).n))}</span>
+        <span class="pl-vl"><b>${val(o)}</b><small>${esc(o.sub)}</small></span></a>`).join('');
+    return `<div class="pl-card${show.length > 5 ? ' dense' : ''}"><div class="pl-h">${b.team ? `<div class="pl-tm"><span>Team</span><b>${b.team.v}</b><small>${esc(b.team.sub)}</small></div>` : ''}
+        <h3>${esc(b.t)}</h3><p>${esc(b.s)}</p></div>
+      <div class="pl-rows">${rows || `<p class="pl-empty">${esc(b.empty || 'No qualifiers yet')}</p>`}</div></div>`;
+  };
+  return `<section class="pl-board"><div class="panel-h"><h2>6 Pillars leaderboard</h2><span class="note">${esc(se.label)} · BC hitters · top 5${ex?.updated ? ` · execution chart through ${esc(fmtDate(ex.updated))}` : ''}</span></div>
+    <div class="pl-grid">${B.map(card).join('')}</div></section>`;
 }
 
 async function pageHome() {
   setNav('');
   const se = await loadSeason(S.season), m = S.meta.seasons.find(s => s.id === S.season);
-  const H = seasonHitters(se), P = seasonPitchers(se);
-  const bcHitRows = se.rows.filter(r => isBC(S.players[r.h]?.t)), bcPitRows = se.rows.filter(r => isBC(S.players[r.p]?.t));
-  const th = stats(bcHitRows), tp = stats(bcPitRows), ps = pitchShape(bcPitRows);
+  const H = seasonHitters(se);
+  const bcHitRows = se.rows.filter(r => isBC(S.players[r.h]?.t));
+  const th = stats(bcHitRows);
   const top = (list, k, n, dir = -1, fmt) => [...list].filter(o => o[k] != null).sort((a, b) => dir < 0 ? b[k] - a[k] : a[k] - b[k]).slice(0, n)
     .map((o, i) => `<li><span class="rk">${i + 1}</span><span class="nm">${plink(o.i)}</span><span class="vl">${fmt(o[k])}</span></li>`).join('') || '<li class="muted">No qualifiers yet</li>';
-  const qh = H.rows.filter(o => o.q), qp = P.rows.filter(o => o.q);
+  const qh = H.rows.filter(o => o.q);
   const hardest = bcHitRows.filter(r => r.c === 'X' && r.ev != null).sort((a, b) => b.ev - a.ev).slice(0, 10)
     .map(r => ({ i: r.h, name: pname(r.h), ev: r.ev, la: r.la, dist: r.dist, r: r.r, d: r.d, g: r.g, pit: r.p }));
   const recent = [...se.games].map((g, gi) => ({ ...g, gi })).reverse().slice(0, 6);
@@ -1375,45 +1355,31 @@ async function pageHome() {
       <span class="eyebrow">${esc(m.label)}</span>
       <div class="facts">
         <div><div class="fact-v">${m.games}</div><div class="fact-l">Games</div></div>
-        <div><div class="fact-v">${F.int(m.pitches)}</div><div class="fact-l">Pitches tracked</div></div>
-        <div><div class="fact-v">${F.int(se.rows.filter(r => r.c === 'X' && r.ev != null).length)}</div><div class="fact-l">Batted balls</div></div>
+        <div><div class="fact-v">${F.int(bcHitRows.length)}</div><div class="fact-l">Pitches seen</div></div>
+        <div><div class="fact-v">${F.int(bcHitRows.filter(r => r.c === 'X' && r.ev != null).length)}</div><div class="fact-l">Batted balls</div></div>
       </div>
       <div class="small" style="opacity:.85">${esc(fmtDate(m.start, true))} – ${esc(fmtDate(m.end, true))}</div>
     </div>
   </section>
 
-  <section class="grid2">
-    <div class="panel"><div class="panel-h"><h2>BC at the plate</h2><a class="small" href="#hitting">Hitting leaderboard</a></div>
-      <div class="strip">
-        <div class="tile"><div class="tile-v">${F.avg(th.avg)}</div><div class="tile-l">AVG</div></div>
-        <div class="tile"><div class="tile-v">${F.avg(th.obp)}</div><div class="tile-l">OBP</div></div>
-        <div class="tile"><div class="tile-v">${F.avg(th.slg)}</div><div class="tile-l">SLG</div></div>
-        <div class="tile"><div class="tile-v">${F.avg(th.xwoba)}</div><div class="tile-l">xwOBA</div></div>
-        <div class="tile"><div class="tile-v">${F.pct(th.hhPct)}</div><div class="tile-l">Hard Hit %</div></div>
-        <div class="tile"><div class="tile-v">${F.pct(th.kPct)}</div><div class="tile-l">K %</div></div>
-      </div></div>
-    <div class="panel"><div class="panel-h"><h2>BC on the mound</h2><a class="small" href="#pitching">Pitching leaderboard</a></div>
-      <div class="strip">
-        <div class="tile"><div class="tile-v">${F.pct(tp.kPct)}</div><div class="tile-l">K %</div></div>
-        <div class="tile"><div class="tile-v">${F.pct(tp.bbPct)}</div><div class="tile-l">BB %</div></div>
-        <div class="tile"><div class="tile-v">${F.pct(tp.whiff)}</div><div class="tile-l">Whiff %</div></div>
-        <div class="tile"><div class="tile-v">${F.pct(tp.chase)}</div><div class="tile-l">Chase %</div></div>
-        <div class="tile"><div class="tile-v">${F.avg(tp.xwoba)}</div><div class="tile-l">xwOBA allowed</div></div>
-        <div class="tile"><div class="tile-v">${F.f1(ps.fbVelo)}</div><div class="tile-l">FB Velo</div></div>
-      </div></div>
-  </section>
+  ${pillarBoards(se)}
+
+  <section class="panel"><div class="panel-h"><h2>BC at the plate</h2><a class="small" href="#hitting">Hitting leaderboard</a></div>
+    <div class="strip">
+      <div class="tile"><div class="tile-v">${F.avg(th.avg)}</div><div class="tile-l">AVG</div></div>
+      <div class="tile"><div class="tile-v">${F.avg(th.obp)}</div><div class="tile-l">OBP</div></div>
+      <div class="tile"><div class="tile-v">${F.avg(th.slg)}</div><div class="tile-l">SLG</div></div>
+      <div class="tile"><div class="tile-v">${F.avg(th.xwoba)}</div><div class="tile-l">xwOBA</div></div>
+      <div class="tile"><div class="tile-v">${F.pct(th.hhPct)}</div><div class="tile-l">Hard Hit %</div></div>
+      <div class="tile"><div class="tile-v">${F.pct(th.kPct)}</div><div class="tile-l">K %</div></div>
+    </div></section>
 
   <section>
-    <div class="panel-h"><h2>${esc(m.label)} leaders</h2><span class="note muted small">Rate stats: ${H.q}+ PA hitters, ${P.q}+ batters-faced pitchers</span></div>
+    <div class="panel-h"><h2>Batted-ball leaders</h2><span class="note muted small">${H.q}+ PA</span></div>
     <div class="leaders">
       <div class="lcard"><h3>xwOBA</h3><ol>${top(qh, 'xwoba', 5, -1, F.avg)}</ol></div>
       <div class="lcard"><h3>Avg Exit Velo</h3><ol>${top(qh, 'avgEV', 5, -1, F.f1)}</ol></div>
       <div class="lcard"><h3>Max Exit Velo</h3><ol>${top(qh, 'maxEV', 5, -1, F.f1)}</ol></div>
-      <div class="lcard"><h3>Hard-Hit %</h3><ol>${top(qh, 'hhPct', 5, -1, F.pct)}</ol></div>
-      <div class="lcard"><h3>Pitcher Whiff %</h3><ol>${top(qp, 'whiff', 5, -1, F.pct)}</ol></div>
-      <div class="lcard"><h3>Pitcher K %</h3><ol>${top(qp, 'kPct', 5, -1, F.pct)}</ol></div>
-      <div class="lcard"><h3>Max Velocity</h3><ol>${top(qp, 'maxVelo', 5, -1, F.f1)}</ol></div>
-      <div class="lcard"><h3>Lowest xwOBA allowed</h3><ol>${top(qp, 'xwoba', 5, 1, F.avg)}</ol></div>
     </div>
   </section>
 
@@ -1427,6 +1393,7 @@ async function pageHome() {
     </div>
   </section>`;
 }
+
 function gameRow(se, g) {
   const opp = g.opp ? `${g.home ? 'vs' : '@'} ${esc(teamName(g.opp))}` : 'Intrasquad';
   return `<a class="grow" href="#game-${se.id}-${g.gi}"><span class="gd">${esc(fmtDate(g.d))}</span><span class="go">${opp}</span><span class="gm">${g.nt ? `${F.int(g.n)} PA · ${g.bb ? 'results + batted balls' : 'results only'}` : `${F.int(g.n)} pitches`}</span></a>`;
@@ -1477,7 +1444,7 @@ function pageExecution(se, ui) {
 async function pageLeaders(kind) {
   setNav(kind);
   const se = await loadSeason(S.season);
-  const isHit = kind === 'hitting';
+  kind = 'hitting'; const isHit = true;
   const views = isHit ? HIT_VIEWS : PIT_VIEWS;
   const ui = S.ui[kind] || (S.ui[kind] = { view: 'standard', min: null });
   const side = !isHit && (ui.side === 'L' || ui.side === 'R') ? ui.side : 'all';
@@ -1518,33 +1485,6 @@ async function pageLeaders(kind) {
   const mi = $('#lb-min'); mi.onchange = () => { ui.min = Math.max(0, +mi.value || 0); route(); };
 }
 
-async function pageArsenal() {
-  setNav('arsenal');
-  const se = await loadSeason(S.season);
-  const ui = S.ui.ars || (S.ui.ars = { pt: 'all', min: 1 });
-  const rows = [];
-  for (const [i, prs] of se.byP) {
-    const p = S.players[i]; if (!p.bc) continue;
-    if (prs.filter(r => r.r).length < MIN_PA) continue;   // 5+ batters faced
-    for (const a of arsenal(prs)) if (a.n >= ui.min && (ui.pt === 'all' || a.pt === ui.pt)) rows.push({ i, name: p.n, th: p.th, ...a });
-  }
-  const types = PT_ORDER.filter(k => k !== 'UN');
-  app.innerHTML = `
-  <div class="phead"><div><span class="eyebrow">${esc(seasonLabel(S.season))} · Boston College</span><h1>Pitch Arsenals</h1></div>
-    <div class="controls">${seasonSelect('ar-season', v => { setSeason(v); route(); })}
-      <label for="ar-pt">Pitch</label><select id="ar-pt"><option value="all">All pitch types</option>${types.map(k => `<option value="${k}" ${ui.pt === k ? 'selected' : ''}>${PT[k].n}</option>`).join('')}</select>
-      <label for="ar-min">Min pitches</label><input id="ar-min" type="number" min="1" value="${ui.min}"></div></div>
-  ${table('t-arsenal', [nameCol, { k: 'th', label: 'T' },
-    { k: 'pt', label: 'Pitch', l: true, html: r => `${ptDot(r.pt)}${PT[r.pt].n}`, get: r => PT_ORDER.indexOf(r.pt), asc: true },
-    { k: 'n', label: '#', fmt: F.int }, { k: 'use', label: 'Usage%', fmt: F.pct }, { k: 'v', label: 'Velo', fmt: F.f1 }, { k: 'vmax', label: 'Max', fmt: F.f1 },
-    { k: 'spin', label: 'Spin', fmt: F.int }, { k: 'ivb', label: 'IVB', fmt: F.f1 }, { k: 'hb', label: 'HB', fmt: F.f1 }, ...XMOV_COLS, { k: 'vaa', label: 'VAA', fmt: F.f1, tip: 'Vertical approach angle' },
-    { k: 'ext', label: 'Ext', fmt: F.f1 }, { k: 'whiff', label: 'Whiff%', fmt: F.pct }, { k: 'csw', label: 'CSW%', fmt: F.pct }, { k: 'chase', label: 'Chase%', fmt: F.pct },
-    { k: 'zone', label: 'Zone%', fmt: F.pct }, { k: 'putaway', label: 'PutAway%', fmt: F.pct, tip: 'Strikeouts per two-strike pitch' }, { k: 'avgEV', label: 'EV', fmt: F.f1 }, { k: 'xwoba', label: 'xwOBA', fmt: F.avg }],
-    rows, { sort: 'n' })}
-  <p class="muted small">Pitch types come from the TrackMan tag, falling back to TrackMan's auto-tag when a pitch was left untagged. "Fastball" tags are shown as four-seamers.</p>`;
-  $('#ar-pt').onchange = e => { ui.pt = e.target.value; route(); };
-  $('#ar-min').onchange = e => { ui.min = Math.max(1, +e.target.value || 1); route(); };
-}
 
 async function pageSpray() {
   setNav('spray');
@@ -1899,9 +1839,10 @@ async function pageGames() {
 }
 
 function gameEveryQueue(g, rows) {
-  // every pitch of the game, in order (BC hitters get the hitter angles, BC pitchers the pitcher angles)
+  // every pitch BC hitters saw in the game, in order
   return groupPAs(rows).flatMap(pa => {
-    const f = pa.rows[0], role = g.opp && !isBC(S.players[f.h].t) ? 'pit' : 'hit';
+    const f = pa.rows[0], role = 'hit';
+    if (!isBC(S.players[f.h]?.t)) return [];
     const t = `${f.top ? 'Top' : 'Bot'} ${f.inn} · ${niceName(pname(f.h))} vs ${niceName(pname(f.p))}`;
     const per = pa.rows.map((r, k) => ({ r, k, c: pitchClips(r, role) })).filter(o => o.c.length);
     if (!per.length) { const whole = paClips(pa.rows, role); return whole.length ? [{ t: `${t} · whole at-bat`, clips: whole }] : []; }
@@ -1918,21 +1859,20 @@ async function pageGame(sid, gi) {
     return [...m].map(([i, a]) => ({ i, name: pname(i), ...stats(a), ...pitchShape(a) }));
   };
   const intra = !g.opp;
-  // every pitch of the game, in order (BC hitters get the hitter angles, BC pitchers the pitcher angles)
+  // every pitch BC hitters saw, in order
   const everyQ = gameEveryQueue(g, rows);
   const everyV = everyQ.length ? vbtn(everyQ, `Watch every pitch (${everyQ.length})`, 'btn vbtn-hi') : '';
   const gameV = everyV + ((g.vid || []).length ? vbtn([{ t: `${fmtDate(g.d, true)} ${g.opp ? `BC ${g.home ? 'vs' : '@'} ${teamName(g.opp)}` : 'Intrasquad'} · full game`, clips: g.vid }], 'Full game video', 'btn vbtn-hi') : '');
-  const bcBat = lines('h', r => isBC(S.players[r.h].t)), bcPit = lines('p', r => isBC(S.players[r.p].t));
+  const bcBat = lines('h', r => isBC(S.players[r.h].t));
   bcBat.forEach(o => { o.dec = decisionStats(se, rows.filter(r => r.h === o.i)); o.decPct = o.dec.pct; o.decN = o.dec.good; });
   const tDec = decisionStats(se, rows.filter(r => isBC(S.players[r.h].t)));
   const teamDecLine = tDec.n ? `<span class="note">BC good decisions: ${tDec.good} of ${tDec.n} (${F.pct(tDec.pct)}%)</span>` : '';
-  const bb = rows.filter(r => r.c === 'X' && r.ev != null).sort((a, b) => b.ev - a.ev).slice(0, 15)
+  const bb = rows.filter(r => r.c === 'X' && r.ev != null && isBC(S.players[r.h].t)).sort((a, b) => b.ev - a.ev).slice(0, 15)
     .map(r => ({ i: r.h, name: pname(r.h), ev: r.ev, la: r.la, dist: r.dist, r: r.r, inn: r.inn, pit: r.p, team: S.players[r.h].t }));
   const decCols = rows.some(rvUsable) ? [
     { k: 'decN', label: 'Good Dec.', html: r => esc(decTxt(r.dec)), tip: 'Good swing/take decisions out of every pitch he saw' },
     { k: 'decPct', label: 'Good Dec. %', fmt: F.pct, tip: 'Share of pitches where he made the right swing/take decision for the pitch location and count' }] : [];
   const batCols = [nameCol, C.PA, C.AB, C.H, C['2B'], C.HR, C.BB, C.K, C.bbe, C.avgEV, C.maxEV, { k: 'hh', label: 'Hard Hit', get: r => r.hhPct != null ? Math.round(r.hhPct * r.bbe) : null, fmt: F.int }, C.xwoba, ...decCols];
-  const pitCols = [nameCol, C.ip, C.PA, C.pitches, C.H, C.BB, C.K, C.runs, { k: 'swk', label: 'Whiffs', get: r => r.whiff != null ? Math.round(r.whiff * r.swing * r.pitches) : 0, fmt: F.int }, C.csw, C.fbVelo, { k: 'maxVelo', label: 'Max Velo', fmt: F.f1 }, C.xwoba];
   const anyV = rows.some(r => r.vid != null);
   const pbpCol = role => ({ k: 'pbp', label: '', l: true, get: () => 0, html: r => `<a class="loglink" href="#pg-${sid}-${gi}-${role}-${esc(S.players[r.i].k)}">Pitch by pitch ›</a>` });
   const vcol = role => ({ k: 'vid', label: 'Video', l: true, get: r => rows.filter(x => (role === 'hit' ? x.h : x.p) === r.i && x.vid != null).length,
@@ -1953,9 +1893,8 @@ async function pageGame(sid, gi) {
     <h1>${intra ? 'Intrasquad' : `BC ${g.home ? 'vs' : '@'} ${esc(teamName(g.opp))}`}</h1></div>
     <div class="controls">${gameV}<a class="btn" href="#games">All games</a></div></div>
   <section><div class="panel-h"><h2>BC hitters</h2>${teamDecLine || (anyV ? '<span class="note">▶ opens that player\'s at-bats with video</span>' : '')}</div>${table('t-gbat', [...batCols, ...(anyV ? [vcol('hit')] : []), pbpCol('hit')], bcBat, { sort: 'PA' })}</section>
-  <section><div class="panel-h"><h2>BC pitchers</h2><span class="note">IP and runs come from TrackMan's play tagging</span></div>${table('t-gpit', [...pitCols, ...(anyV ? [vcol('pit')] : []), pbpCol('pit')], bcPit, { sort: 'pitches' })}</section>
-  <section><div class="panel-h"><h2>Hardest-hit balls</h2><span class="note">Both teams</span></div>
-    ${table('t-gbb', [nameCol, { k: 'team', label: 'Team', l: true, fmt: v => esc(isBC(v) ? 'BC' : teamName(v)) }, { k: 'inn', label: 'Inn', fmt: F.int }, { k: 'ev', label: 'EV', fmt: F.f1 }, { k: 'la', label: 'LA', fmt: F.f1 }, { k: 'dist', label: 'Dist', fmt: F.int }, { k: 'r', label: 'Result', l: true, html: r => resBadge(r.r) }, { k: 'pit', label: 'Pitcher', l: true, html: r => plink(r.pit), get: r => pname(r.pit) }], bb, { sort: 'ev' })}</section>`;
+  <section><div class="panel-h"><h2>Hardest-hit balls</h2><span class="note">BC hitters</span></div>
+    ${table('t-gbb', [nameCol, { k: 'inn', label: 'Inn', fmt: F.int }, { k: 'ev', label: 'EV', fmt: F.f1 }, { k: 'la', label: 'LA', fmt: F.f1 }, { k: 'dist', label: 'Dist', fmt: F.int }, { k: 'r', label: 'Result', l: true, html: r => resBadge(r.r) }, { k: 'pit', label: 'Pitcher', l: true, html: r => esc(niceName(pname(r.pit))), get: r => pname(r.pit) }], bb, { sort: 'ev' })}</section>`;
 }
 
 /* ---------- TruMedia / NCAA ---------- */
@@ -2023,7 +1962,7 @@ async function pageNcaa() {
   const years = (S.meta.ncaa?.years || []).map(y => y.year).sort((a, b) => b - a);
   if (!years.length) { app.innerHTML = '<p class="empty">TruMedia data has not been pulled yet. See the Data status page.</p>'; return; }
   const ui = S.ui.ncaa || (S.ui.ncaa = { year: years[0], side: 'hitting', scope: 'p4', team: '', q: '', min: null });
-  if (S.ncaaSide) { ui.side = S.ncaaSide; S.ncaaSide = null; }
+  ui.side = 'hitting';
   if (!years.includes(ui.year)) ui.year = years[0];
   const j = await loadNcaa(ui.year), d = j[ui.side];
   const opt = (arr, v) => arr.map(([k, l]) => `<option value="${esc(k)}" ${String(v) === String(k) ? 'selected' : ''}>${esc(l)}</option>`).join('');
@@ -2041,8 +1980,7 @@ async function pageNcaa() {
   app.innerHTML = `
   <div class="phead"><div><span class="eyebrow">TruMedia · NCAA Division I · ${ui.year}</span><h1>NCAA Research</h1></div>
     <div class="controls"><label for="nc-year">Season</label><select id="nc-year">${opt(years.map(y => [y, y]), ui.year)}</select></div></div>
-  <div class="controls">${segmented('nc-side', [['hitting', 'Hitters'], ['pitching', 'Pitchers']], ui.side, v => { ui.side = v; ui.team = ''; ui.min = null; route(); })}
-    <label for="nc-scope">Scope</label><select id="nc-scope">${opt([['p4', 'Power 4'], ['all', 'All D1'], ...p4confs.map(c => [c, c])], ui.scope)}</select>
+  <div class="controls"><label for="nc-scope">Scope</label><select id="nc-scope">${opt([['p4', 'Power 4'], ['all', 'All D1'], ...p4confs.map(c => [c, c])], ui.scope)}</select>
     <label for="nc-team">Team</label><select id="nc-team"><option value="">All teams</option>${opt(teams.map(t => [t, t]), ui.team)}</select>
     <label for="nc-q">Player</label><input id="nc-q" type="search" placeholder="Search name" value="${esc(ui.q)}" style="width:150px">
     <label for="nc-min">Min ${minKey}</label><input id="nc-min" type="number" min="0" value="${min}"></div>
@@ -2068,7 +2006,7 @@ async function pageNcaaPlayer(year, side, rawId) {
     .map(([lab, k, dir, fmt]) => [lab, map[k], dir, v => ncaaFmt(map[k], v)]);
   const me = { ...o, q: d.qual(o) };
   const other = side === 'hitting' ? 'pitching' : 'hitting';
-  const twoWay = j[other]?.list.find(x => (x.id || x.name) === id);
+  const twoWay = null;
   app.innerHTML = `
   <div class="player-head"><div>
     <span class="eyebrow">${esc(o.team)}${o.conf ? ' · ' + esc(o.conf) : ''} · ${year} · TruMedia</span>
@@ -2186,9 +2124,6 @@ function lastGamePanel(lg, i, role) {
       const ev = last.c === 'X' && last.ev != null ? ` · ${last.ev.toFixed(1)}` : '';
       return `<span class="lg-pa${good ? ' good' : res === 'K' ? ' bad' : ''}"><b>${esc(RES_NAME[res] || res || 'No result')}</b>${ev}<span class="muted"> · ${pa.rows.length} pitch${pa.rows.length === 1 ? '' : 'es'}</span></span>`;
     }).join('')}</div>`;
-  } else {
-    const ps = pitchShape(rows), strikes = rows.filter(r => ['C', 'S', 'F', 'X'].includes(r.c)).length;
-    tiles = [[F.ip(st.outs), 'IP'], [F.int(st.pitches), 'Pitches'], [F.int(st.K), 'SO'], [F.int(st.BB + st.HBP), 'BB + HBP'], [F.int(st.H), 'H'], [F.pct(strikes / rows.length) + '%', 'Strike %'], [F.f1(ps.maxVelo), 'Max velo']];
   }
   return `<section class="panel lg"><div class="panel-h"><h2>Last game</h2><span class="note">${esc(fmtDate(g.d, true))} · ${esc(opp)}</span>
       <span class="controls" style="margin:0">${q.length ? vbtn(q, `Watch video (${q.length})`, 'btn vbtn-hi') : ''}<a class="btn" href="#pg-${sid}-${gi}-${role}-${esc(key)}">Full breakdown ›</a></span></div>
@@ -2412,27 +2347,21 @@ async function pagePlayer(key) {
   const i = S.pidx.get(key);
   if (i == null) { app.innerHTML = '<p class="err">Player not found. They may not have any tracked pitches yet.</p>'; return; }
   const p = S.players[i];
-  const hitS = p.hit.filter(s => S.meta.seasons.some(x => x.id === s)), pitS = p.pit.filter(s => S.meta.seasons.some(x => x.id === s));
+  const hitS = p.hit.filter(s => S.meta.seasons.some(x => x.id === s));
   const order = id => S.meta.seasons.findIndex(s => s.id === id);
-  hitS.sort((a, b) => order(a) - order(b)); pitS.sort((a, b) => order(a) - order(b));
-  await Promise.all([...new Set([...hitS, ...pitS])].map(loadSeason));
+  hitS.sort((a, b) => order(a) - order(b));
+  await Promise.all(hitS.map(loadSeason));
   const ui = S.ui['p:' + key] || (S.ui['p:' + key] = {});
-  if (!ui.role) {
-    const nH = sum(hitS.map(s => (S.seasons[s].byH.get(i) || []).filter(r => r.r).length));
-    const nP = sum(pitS.map(s => (S.seasons[s].byP.get(i) || []).filter(r => r.r).length));
-    ui.role = nP > nH ? 'pit' : 'hit';
-  }
-  const role = ui.role, seasons = role === 'hit' ? hitS : pitS;
+  ui.role = 'hit';
+  const role = 'hit', seasons = hitS;
   if (!ui.season || !seasons.includes(ui.season)) ui.season = seasons.includes(S.season) ? S.season : seasons[seasons.length - 1];
-  const both = hitS.length && pitS.length;
   const head = `<div class="player-head"><div>
       <span class="eyebrow">${p.bc ? 'Boston College' : esc(teamName(p.t))}</span>
       <h1>${p.num != null ? `<span class="jersey">#${esc(p.num)}</span>` : ''}${esc(niceName(p.n))}</h1>
       <div class="bio">${p.pos ? `<span><b>${esc(p.pos)}</b></span>` : ''}${p.cls ? `<span><b>${esc(p.cls)}</b></span>` : ''}${p.ht ? `<span><b>${esc(p.ht)}, ${esc(p.wt)} lb</b></span>` : ''}${p.home ? `<span>${esc(p.home)}</span>` : ''}${p.b ? `<span>Bats <b>${esc(p.b)}</b></span>` : ''}${p.th ? `<span>Throws <b>${esc(p.th)}</b></span>` : ''}
-        ${hitS.length || pitS.length ? `<span>Seasons <b>${[...new Set([...hitS, ...pitS])].sort((a, b) => order(a) - order(b)).map(seasonLabel).join(', ')}</b></span>` : '<span>No games tracked yet</span>'}</div>
+        ${hitS.length ? `<span>Seasons <b>${hitS.map(seasonLabel).join(', ')}</b></span>` : '<span>No at-bats tracked yet</span>'}</div>
     </div>
-    <div class="controls">${both ? segmented('pl-role', [['hit', 'Hitting'], ['pit', 'Pitching']], role, v => { ui.role = v; route(); }) : ''}
-      ${seasons.length ? `<label for="pl-season">Season</label>${seasonSelect('pl-season', v => { ui.season = v; route(); }, seasons)}` : ''}</div></div>`;
+    <div class="controls">${seasons.length ? `<label for="pl-season">Season</label>${seasonSelect('pl-season', v => { ui.season = v; route(); }, seasons)}` : ''}</div></div>`;
   const fo = p.bc ? focusPanel(key, p, await loadFocus(key), ui) : '';
   if (!seasons.length) { app.innerHTML = head + fo + '<p class="empty">No tracked data yet.</p>' + defensePanel(p); bindFocus(key, p, ui); return; }
   const hasNcaa = (S.meta.ncaa?.years || []).length > 0;
@@ -2443,7 +2372,7 @@ async function pagePlayer(key) {
   const lg = p.bc ? lastGamePanel(await lastGameFor(i, role), i, role) : '';
   let gl = '';
   if (p.bc && role === 'hit') { const se = S.seasons[ui.season]; gl = goalsPanel(i, se, stats(se.byH.get(i) || []), await loadGoals(key), ui); }
-  app.innerHTML = head + fo + lg + gl + (role === 'hit' ? hitterBody(i, p, hitS, ui, alt, hasNcaa) : pitcherBody(i, p, pitS, ui, alt, hasNcaa)) + (p.bc ? defensePanel(p) : '') + pvHtml;
+  app.innerHTML = head + fo + lg + gl + hitterBody(i, p, hitS, ui, alt, hasNcaa) + (p.bc ? defensePanel(p) : '') + pvHtml;
   const sel = $('#pl-season'); if (sel) sel.value = ui.season;
   bindPlayer(i, p, role, ui);
   bindFocus(key, p, ui);
@@ -2782,74 +2711,6 @@ function playerExecution(i, se, me) {
     </tbody></table></div></section>`;
 }
 
-function pitcherBody(i, p, seasons, ui, alt, hasNcaa) {
-  const se = S.seasons[ui.season], rows = se.byP.get(i) || [];
-  const T = seasonPitchers(se), meRow = T.rows.find(o => o.i === i) || { ...stats(rows), ...pitchShape(rows), q: false };
-  const pool = T.rows.filter(o => o.q);
-  function order(id) { return S.meta.seasons.findIndex(s => s.id === id); }
-  const sCol = { k: 'name', label: 'Season', l: true, get: r => order(r.sid), html: r => esc(r.name) };
-  const perSeason = seasons.map(s => { const a = S.seasons[s].byP.get(i) || []; return { ...stats(a), ...pitchShape(a), name: seasonLabel(s), sid: s }; });
-  const allRows = seasons.flatMap(s => S.seasons[s].byP.get(i) || []);
-  const all = { ...stats(allRows), ...pitchShape(allRows), _label: 'All seasons' };
-  const ars = arsenal(rows);
-  const types = ars.map(a => a.pt);
-  if (!ui.active || ui.activeSeason !== ui.season) { ui.active = new Set(types); ui.activeSeason = ui.season; }
-  ui.side = ui.side || 'all';
-  const glog = gameLog(rows, se, 'p');
-  const tot = rows.length;
-  return `
-  <section class="grid-pp">
-    <div class="panel"><div class="panel-h"><h2>Percentile rankings</h2>${poolSwitch(hasNcaa)}</div>
-      <p class="muted small" style="margin:-4px 0 10px">${esc(se.label)} · ${poolNote(alt, T, pool, 'BF', meRow)}</p>
-      ${pctBars(PIT_PCT, meRow, pool, alt)}</div>
-    <div class="panel"><div class="panel-h"><h2>Movement profile</h2><span class="note">${F.int(tot)} pitches · large dots = averages · dashed rings = expected for his arm slot &amp; velo</span></div>
-      <div class="chart-box" id="mvbox">${movementChart(rows, ui.active)}</div>
-      ${ptChips('pt-chips', types, ui.active, () => redrawPitcherCharts(rows, ui))}</div>
-  </section>
-  <section><div class="panel-h"><h2>Pitch arsenal</h2><span class="note">${esc(se.label)}</span></div>
-    ${gradeLine(rows)}
-    ${table('t-pp-ars', [{ k: 'pt', label: 'Pitch', l: true, html: r => `${ptDot(r.pt)}${PT[r.pt].n}`, get: r => PT_ORDER.indexOf(r.pt), asc: true },
-      { k: 'n', label: '#', fmt: F.int }, { k: 'use', label: 'Usage%', fmt: F.pct }, ...GRADE_COLS, ...RV_COLS, { k: 'useR', label: 'vs RHH%', fmt: F.pct }, { k: 'useL', label: 'vs LHH%', fmt: F.pct },
-      { k: 'v', label: 'Velo', fmt: F.f1 }, { k: 'vmax', label: 'Max', fmt: F.f1 }, { k: 'spin', label: 'Spin', fmt: F.int }, { k: 'ivb', label: 'IVB', fmt: F.f1 }, { k: 'hb', label: 'HB', fmt: F.f1 }, ...XMOV_COLS,
-      { k: 'vaa', label: 'VAA', fmt: F.f1 }, { k: 'rh', label: 'Rel Ht', fmt: F.f1 }, { k: 'ext', label: 'Ext', fmt: F.f1 },
-      { k: 'whiff', label: 'Whiff%', fmt: F.pct }, { k: 'csw', label: 'CSW%', fmt: F.pct }, { k: 'chase', label: 'Chase%', fmt: F.pct }, { k: 'zone', label: 'Zone%', fmt: F.pct },
-      { k: 'putaway', label: 'PutAway%', fmt: F.pct }, { k: 'PA', label: 'PA', fmt: F.int }, { k: 'ba', label: 'BA', fmt: F.avg }, { k: 'xba', label: 'xBA', fmt: F.avg }, { k: 'avgEV', label: 'EV', fmt: F.f1 }, { k: 'xwoba', label: 'xwOBA', fmt: F.avg }],
-      ars, { sort: 'n' })}</section>
-  ${swingTakeChart(rows, se.rows.filter(r => !r.nt), 'pit')}
-  <section class="grid2">
-    <div class="panel"><div class="panel-h"><h2>Location heat map</h2><span class="note">Pitcher's view</span></div>
-      <div class="controls" style="margin:0 0 6px"><select id="hm-pt" aria-label="Pitch type"><option value="">All pitches</option>${types.map(k => `<option value="${k}" ${ui.hmPt === k ? 'selected' : ''}>${PT[k].n}</option>`).join('')}</select>
-        ${segmented('hm-side', [['all', 'All'], ['R', 'vs RHH'], ['L', 'vs LHH']], ui.hmSide || 'all', v => { ui.hmSide = v; redrawHeat(rows, ui); })}</div>
-      <div class="chart-box" style="max-width:320px" id="hmbox">${heatMap(heatRows(rows, ui))}</div></div>
-    <div class="panel"><div class="panel-h"><h2>Attack zones by pitch</h2><span class="note" id="hm-note">${ui.hmSide && ui.hmSide !== 'all' ? `vs ${ui.hmSide}HH` : 'All batters'}</span></div>
-      <div id="hm-az">${attackTable(heatRows(rows, ui, true), 't-pp-az')}</div>
-      <p class="muted small" style="margin:6px 0 0">Edge% = the shadow zone (a ball width in and out of the strike zone), where pitchers want to live.</p></div>
-  </section>
-  <section class="grid2">
-    <div class="panel"><div class="panel-h"><h2>Four-seam approach angle</h2><span class="note">${(() => { const v = vaaX(se, rows); return v == null ? '' : `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(2)}° vs expected · ${v >= 0 ? 'flatter' : 'steeper'} than average for his heights`; })()}</span></div>
-      <div class="chart-box" style="max-width:400px">${vaaChart(se, rows)}</div>
-      <p class="muted small" style="margin:4px 0 0">Dashed line = average four-seamer at each height (all pitchers this season). Dots above the line come in flatter, which plays up at the top of the zone.</p></div>
-    <div class="panel"><div class="panel-h"><h2>Release consistency</h2></div>${releaseTable(rows, 't-pp-rel')}</div>
-  </section>
-  <section class="grid2">
-    <div class="panel"><div class="panel-h"><h2>Times through the order</h2><span class="note">${esc(se.label)}</span></div>${ttoTable(rows, 't-pp-tto')}</div>
-    <div class="panel"><div class="panel-h"><h2>By pitch count</h2><span class="note">Pitch number in the outing</span></div>${pitchCountTable(rows, 't-pp-pc') || '<p class="muted small" style="margin:0">Not enough pitches yet.</p>'}</div>
-  </section>
-  <section><div class="panel-h"><h2>Pitching</h2></div>${table('t-pp-std', [sCol, ...PIT_VIEWS.standard[1]], perSeason, { sort: 'name', asc: true, total: seasons.length > 1 ? all : null })}</section>
-  <section><div class="panel-h"><h2>Stuff, command &amp; contact</h2></div>${table('t-pp-sc', [sCol, C.fbVelo, C.fbMax, C.fbSpin, C.fbIVB, C.ext, C.zone, C.chase, C.whiff, C.csw, C.fpStrike, C.avgEV, C.hhPct, C.brlPct, C.gbPct, C.xba, C.xwoba], perSeason, { sort: 'name', asc: true, total: seasons.length > 1 ? all : null })}</section>
-  <section class="grid2">
-    <div class="panel"><div class="panel-h"><h2>Pitch locations</h2>
-      ${segmented('loc-side', [['all', 'All'], ['R', 'vs RHH'], ['L', 'vs LHH']], ui.side, v => { ui.side = v; redrawPitcherCharts(rows, ui); $$('#loc-side button').forEach(b => { b.classList.toggle('on', b.dataset.v === v); b.setAttribute('aria-pressed', b.dataset.v === v); }); })}</div>
-      <div class="chart-box" style="max-width:340px" id="locbox">${locationChart(ui.side === 'all' ? rows : rows.filter(r => r.bs === ui.side), ui.active)}</div>
-      <p class="muted small" style="text-align:center;margin:4px 0 0">Pitcher's view · filter pitch types with the chips above</p></div>
-    <div class="panel"><div class="panel-h"><h2>Release point</h2></div><div class="chart-box" style="max-width:440px" id="relbox">${releaseChart(rows, ui.active)}</div></div>
-  </section>
-  <section class="panel"><div class="panel-h"><h2>Pitch mix by count</h2><span class="note">Bar width = share of pitches; number = pitches</span></div>${usageByCount(rows)}
-    <div class="legend">${types.map(k => `<span><i style="background:${PT[k].c}"></i>${PT[k].n}</span>`).join('')}</div></section>
-  <section class="panel"><div class="panel-h"><h2>Velocity by outing</h2><span class="note">${esc(se.label)}</span></div>${veloTrend(rows)}</section>
-  <section><div class="panel-h"><h2>Game log</h2><span class="note">${esc(se.label)} · click a date for the pitch-by-pitch breakdown</span></div>
-    ${table('t-pp-log', [{ k: 'd', label: 'Date', l: true, html: r => logLink(se, r, 'pit', i) }, { k: 'opp', label: 'Opp', l: true }, C.ip, C.PA, C.pitches, C.H, C.BB, C.K, C.runs, C.whiff, C.csw, C.fbVelo, { k: 'maxVelo', label: 'Max Velo', fmt: F.f1 }, C.xwoba], glog, { sort: 'd', asc: false })}</section>`;
-}
 function heatRows(rows, ui, allTypes = false) {
   return rows.filter(r => (allTypes || !ui.hmPt || r.pt === ui.hmPt) && (!ui.hmSide || ui.hmSide === 'all' || r.bs === ui.hmSide));
 }
@@ -3296,23 +3157,6 @@ async function pagePlayerGame(sid, gi, role, key) {
       <div class="panel"><div class="panel-h"><h2>Pitches seen</h2><span class="note">Catcher's view</span></div><div class="chart-box" style="max-width:340px">${locationChart(rows, new Set(PT_ORDER), true)}</div>
         <div class="legend">${[...new Set(rows.map(r => r.pt))].map(k => `<span><i style="background:${PT[k].c}"></i>${PT[k].n}</span>`).join('')}</div></div>
       <div class="panel"><div class="panel-h"><h2>Balls in play</h2></div><div class="chart-box">${sprayChart(rows)}</div></div></section>`;
-  } else {
-    const ps = pitchShape(rows), strikes = rows.filter(r => ['C', 'S', 'F', 'X'].includes(r.c)).length;
-    tiles = [[F.ip(st.outs), 'IP'], [F.int(st.PA), 'Batters'], [F.int(st.pitches), 'Pitches'], [F.pct(strikes / rows.length), 'Strike %'], [F.int(st.K), 'SO'],
-      [F.int(st.BB + st.HBP), 'BB + HBP'], [F.int(st.H), 'H'], [F.int(Math.round((st.whiff || 0) * (st.swing || 0) * st.pitches)), 'Whiffs'], [F.pct(st.csw), 'CSW %'], [F.f1(ps.maxVelo), 'Max velo']];
-    const ars = arsenal(rows);
-    extra = `<section><div class="panel-h"><h2>Pitch mix</h2></div>${gradeLine(rows)}${table('t-pg-ars', [{ k: 'pt', label: 'Pitch', l: true, html: r => `${ptDot(r.pt)}${PT[r.pt].n}`, get: r => PT_ORDER.indexOf(r.pt), asc: true },
-      { k: 'n', label: '#', fmt: F.int }, { k: 'use', label: 'Usage%', fmt: F.pct }, ...GRADE_COLS, ...RV_COLS, { k: 'v', label: 'Velo', fmt: F.f1 }, { k: 'vmax', label: 'Max', fmt: F.f1 }, { k: 'spin', label: 'Spin', fmt: F.int },
-      { k: 'ivb', label: 'IVB', fmt: F.f1 }, { k: 'hb', label: 'HB', fmt: F.f1 }, ...XMOV_COLS, { k: 'ext', label: 'Ext', fmt: F.f1 }, { k: 'zone', label: 'Zone%', fmt: F.pct }, { k: 'whiff', label: 'Whiff%', fmt: F.pct },
-      { k: 'csw', label: 'CSW%', fmt: F.pct }, { k: 'avgEV', label: 'EV', fmt: F.f1 }], ars, { sort: 'n' })}</section>
-      ${pgMovement(rows, (se.byP.get(i) || []).filter(r => !r.nt), se.label)}
-      <section><div class="panel-h"><h2>By inning</h2><span class="note">How his stuff held up · release Δ = compared with his season average</span></div>${byInningTable(rows, (se.byP.get(i) || []).filter(r => !r.nt), 't-pg-inn')}</section>
-      <section class="grid2"><div class="panel"><div class="panel-h"><h2>Times through the order</h2><span class="note">This game</span></div>${ttoTable(rows, 't-pg-tto')}</div>
-        <div class="panel"><div class="panel-h"><h2>By pitch count</h2><span class="note">This game</span></div>${pitchCountTable(rows, 't-pg-pc') || '<p class="muted small" style="margin:0">Not enough pitches.</p>'}</div></section>
-      <section class="grid2">
-        <div class="panel"><div class="panel-h"><h2>Pitch locations</h2><span class="note">Pitcher's view</span></div><div class="chart-box" style="max-width:340px">${locationChart(rows, new Set(PT_ORDER))}</div>
-          <div class="legend">${ars.map(a => `<span><i style="background:${PT[a.pt].c}"></i>${PT[a.pt].n}</span>`).join('')}</div></div>
-        ${veloByPitch(rows)}</section>`;
   }
   app.innerHTML = head + `
     <div class="strip pg-strip">${tiles.map(([v, l]) => `<div class="tile"><div class="tile-v">${v}</div><div class="tile-l">${l}</div></div>`).join('')}</div>
@@ -3333,15 +3177,15 @@ function gameLog(rows, se, side) {
 async function pageSearch() {
   setNav('search');
   const se = await loadSeason(S.season);
-  const f = S.ui.search || (S.ui.search = { pit: '', bat: '', pt: '', call: '', res: '', bs: '', th: '', count: '', minEV: '', team: 'bcp' });
+  const f = S.ui.search || (S.ui.search = { pit: '', bat: '', pt: '', call: '', res: '', bs: '', th: '', count: '', minEV: '', team: 'bch' });
+  if (f.team === 'bcp') f.team = 'bch';
   const opt = (arr, v) => arr.map(([k, l]) => `<option value="${esc(k)}" ${String(v) === String(k) ? 'selected' : ''}>${esc(l)}</option>`).join('');
-  const pitchers = [...se.byP.keys()].filter(i => S.players[i].bc).sort((a, b) => pname(a).localeCompare(pname(b)));
+  const pitchers = [...new Set(se.rows.filter(r => isBC(S.players[r.h]?.t)).map(r => r.p))].sort((a, b) => pname(a).localeCompare(pname(b)));
   const batters = [...se.byH.keys()].filter(i => S.players[i].bc).sort((a, b) => pname(a).localeCompare(pname(b)));
   app.innerHTML = `
   <div class="phead"><div><span class="eyebrow">${esc(seasonLabel(S.season))}</span><h1>Pitch Search</h1></div>
     <div class="controls">${seasonSelect('sr-season', v => { setSeason(v); route(); })}</div></div>
   <form class="panel filters" id="sr-form">
-    <label>Side<select name="team">${opt([['bcp', 'BC pitching'], ['bch', 'BC hitting'], ['all', 'All pitches']], f.team)}</select></label>
     <label>Pitcher<select name="pit"><option value="">Any</option>${opt(pitchers.map(i => [i, niceName(pname(i))]), f.pit)}</select></label>
     <label>Batter<select name="bat"><option value="">Any</option>${opt(batters.map(i => [i, niceName(pname(i))]), f.bat)}</select></label>
     <label>Pitch type<select name="pt"><option value="">Any</option>${opt(PT_ORDER.map(k => [k, PT[k].n]), f.pt)}</select></label>
@@ -3358,8 +3202,7 @@ async function pageSearch() {
     const fd = new FormData(form); for (const [k, v] of fd) f[k] = v;
     const res = se.rows.filter(r => {
       if (r.nt) return false;
-      if (f.team === 'bcp' && !isBC(S.players[r.p].t)) return false;
-      if (f.team === 'bch' && !isBC(S.players[r.h].t)) return false;
+      if (!isBC(S.players[r.h].t)) return false;
       if (f.pit !== '' && r.p !== +f.pit) return false;
       if (f.bat !== '' && r.h !== +f.bat) return false;
       if (f.pt && r.pt !== f.pt) return false;
@@ -3390,7 +3233,7 @@ async function pageSearch() {
       <div class="panel-h"><h2>Pitches</h2><span class="note">${res.length > 400 ? 'Showing the latest 400 · ' : ''}<button type="button" class="btn" id="sr-csv">Download CSV (${F.int(res.length)})</button></span></div>
       ${table('t-search', [
         { k: 'd', label: 'Date', l: true, html: r => `<a href="#game-${se.id}-${r.g}">${esc(fmtDate(r.d))}</a>` },
-        { k: 'p', label: 'Pitcher', l: true, html: r => plink(r.p), get: r => pname(r.p) }, { k: 'h', label: 'Batter', l: true, html: r => plink(r.h), get: r => pname(r.h) },
+        { k: 'p', label: 'Pitcher', l: true, html: r => esc(niceName(pname(r.p))), get: r => pname(r.p) }, { k: 'h', label: 'Batter', l: true, html: r => plink(r.h), get: r => pname(r.h) },
         { k: 'inn', label: 'Inn', fmt: F.int }, { k: 'cnt', label: 'Count', get: r => `${r.b}-${r.s}` },
         { k: 'pt', label: 'Pitch', l: true, html: r => `${ptDot(r.pt)}${PT[r.pt].n}` }, { k: 'v', label: 'Velo', fmt: F.f1 }, { k: 'spin', label: 'Spin', fmt: F.int },
         { k: 'ivb', label: 'IVB', fmt: F.f1 }, { k: 'hb', label: 'HB', fmt: F.f1 }, { k: 'c', label: 'Pitch result', l: true, fmt: v => esc(CALL_NAME[v] || v) },
@@ -3425,35 +3268,30 @@ function pageGlossary() {
     ['Zone', `The strike zone used for Zone%, Chase% and zone charts is ±${ZW} ft from the center of the plate (plate plus a ball's width) and ${ZB}–${ZT} ft high.`],
     ['Chase %', 'Swings at pitches outside the zone ÷ pitches outside the zone.'],
     ['Whiff %', 'Swinging strikes ÷ swings.'],
-    ['CSW %', 'Called strikes plus swinging strikes ÷ pitches.'],
-    ['PutAway %', 'Strikeouts on a pitch type ÷ two-strike pitches of that type.'],
     ['IVB / HB', 'Induced vertical break and horizontal break in inches, from TrackMan. Movement, release and pitch location charts on pitcher pages are drawn from the pitcher\'s point of view. Hitter zone profiles and hitter game charts are drawn from the catcher\'s point of view.'],
-    ['Run Value', 'How many runs each pitch added or took away, from the count and base-out run value matrix (RE288): the change in run expectancy from before the pitch to after it, plus any runs that scored. TrackMan does not record baserunners, so the base state is rebuilt from play results. The count matrix is lightly repaired where small samples made it illogical (so a ball never costs the hitter and a strike never helps him), and run expectancy for each base-out state comes from this site\'s games, smoothed so that more runners or fewer outs always means more runs. The Data status page lists every adjustment. Hitter pages show runs added by the hitter; pitcher pages show runs saved by the pitcher.'],
+    ['Run Value', 'How many runs each pitch added or took away, from the count and base-out run value matrix (RE288): the change in run expectancy from before the pitch to after it, plus any runs that scored. TrackMan does not record baserunners, so the base state is rebuilt from play results. The count matrix is lightly repaired where small samples made it illogical (so a ball never costs the hitter and a strike never helps him), and run expectancy for each base-out state comes from this site\'s games, smoothed so that more runners or fewer outs always means more runs. The Data status page lists every adjustment. Hitter pages show runs added by the hitter.'],
     ['Stuff+', 'How good a pitch is from its flight alone: velocity, induced vertical and horizontal break, spin, extension, release height and side, and how different it is from his main fastball (velo and movement), plus whether the batter is same- or opposite-handed. Location is left out. A model trained on every TrackMan pitch in our data (BC and opponents) learns how often pitches like it get swung through and how many runs they save when hitters swing; Stuff+ is half each. A pitcher is never graded on his own pitches (the model is fit without them). 100 = average pitch in our data; every 10 points = 1 standard deviation. In testing it tracked real whiff rates well, including from one season to the next.'],
     ['Location+', 'How good his spots are: the runs a pitch is expected to save given where it crossed the plate, the count and batter hand, ignoring what the ball itself did. Rewards strikes on the edges early and chase pitches with two strikes. 100 = average.'],
     ['Pitching+', 'Stuff and location together: the runs a pitch is expected to save from its flight, spot, count and batter hand. Balls in play are valued by their contact quality (exit velo and launch angle), not where they landed. 100 = average.'],
-    ['RV by pitch', 'Run value by pitch type: the runs each pitch actually saved across every time he threw it, from the count and base-out run value of each pitch (+ = good for the pitcher). RV/100 puts pitches thrown more or less often on the same footing. It shows which pitch is actually working; Stuff+ shows which one should.'],
-    ['Times through the order', 'Splits by the 1st, 2nd and 3rd+ time a pitcher faces the same hitter in an outing. Most pitchers get hit harder each time through; a big jump says hitters are timing him up.'],
     ['Edge%', 'Share of pitches in the shadow zone, about a ball width inside and outside the edge of the strike zone. Heart% is the middle of the zone, Chase zone% just off the plate, Waste% well off it (Baseball Savant attack zones).'],
     ['Approach angle (VAA)', 'The angle a pitch comes into the plate. Four-seamers thrown higher are naturally flatter, so we compare each one with the average at the same height. A fastball flatter than expected (+) plays up at the top of the zone and should live there.'],
-    ['Release spread', 'How much a pitcher\'s release point moves around for a pitch (1 standard deviation of height and side combined, in inches). Smaller = more repeatable. Gap vs FB is how far that pitch\'s release is from his fastball\'s; a big gap can tip pitches. On the postgame page, release Δ by inning shows drift as he tires.'],
     ['Trends', 'Rolling numbers over his last 15 games (or all games so far): xwOBA with wOBA dashed behind it, chase %, whiff % and hard-hit %. The dashed flat line is his season average. When wOBA sits well below xwOBA he has been unlucky; well above, lucky.'],
     ['Pulled air %', 'Share of batted balls that are pulled and in the air (launch angle 10°+). Pulling the ball in the air is the strongest batted-ball predictor of home-run power. Pulled FB% is pulled fly balls only (25°–50°).'],
     ['Count approach', 'Swing % in each of the 12 counts, colored against the BC team in the same count (red = swings more, blue = less), with first-pitch swing %, swing % in hitter\'s counts, 3-1 swing % and chase % with two strikes and when behind.'],
     ['By pitch velocity', 'A hitter\'s results against pitches in each velocity range (95+, 90–95, 85–90, 80–85, under 80): swing, whiff and chase rates, plus the plate appearances that ended on a pitch in that range.'],
     ['Good decision', 'Game pages grade every pitch a hitter sees as a good or bad swing/take decision. It judges the decision, not the result. Start: for the pitch\'s attack zone and the count, swinging and taking are each worth a certain number of runs on average across that season\'s data. Then his damage heat map (xwOBA on contact in each zone, on his player page under Zone profile → Damage) adjusts it: where he does more damage than the league, swinging is worth more; where he does less, taking is. Small samples are pulled toward his overall level. He made a good decision if he picked the option worth more for him. Hover a Good/Bad tag to see his damage in that zone.'],
     ['Attack zones', 'Baseball Savant\'s split of the strike zone: Heart (green) is the middle of the zone, Shadow (yellow) the edges, about a ball\'s width in and out, Chase (red) just off the plate and Waste (grey) well off it. Swing runs and take runs add up the run value of the pitches swung at and taken in each zone.'],
-    ['Swing/Take grade', 'Baseball Savant\'s Swing/Take method: every pitch is credited with its run value (what actually happened, from the count and base-out state before and after the pitch, plus runs scored), and those values are added up for swings and takes in each region (heart, shadow, chase, waste). Swing runs + take runs = run value. The grade puts run value per 100 pitches on the 20–80 scale: on player pages against every hitter in that season\'s data with 40+ pitches, and on game pages against every hitter-game with 8+ pitches. On pitch-by-pitch pages each pitch shows its region, swing or take, and its run value (green = good for the hitter, red = bad; on pitcher pages the sign is flipped).'],
+    ['Swing/Take grade', 'Baseball Savant\'s Swing/Take method: every pitch is credited with its run value (what actually happened, from the count and base-out state before and after the pitch, plus runs scored), and those values are added up for swings and takes in each region (heart, shadow, chase, waste). Swing runs + take runs = run value. The grade puts run value per 100 pitches on the 20–80 scale: on player pages against every hitter in that season\'s data with 40+ pitches, and on game pages against every hitter-game with 8+ pitches. On pitch-by-pitch pages each pitch shows its region, swing or take, and its run value (green = good for the hitter, red = bad).'],
     ['Hit+', 'Baseball America\'s hitting-quality metric. Five inputs (contact %, 90th-percentile exit velocity, chase %, barrel % and xwOBA on contact) are measured separately against fastballs, breaking balls and offspeed pitches. Each is regressed toward average by sample size, put on a 100 / 10-SD scale and weighted by how strongly it tracks wOBA, and the three pitch types count equally. Here the scale is set by every D1 hitter in the TruMedia pull, so 100 = D1 average and 110 = one standard deviation better. BC hitters that TruMedia has use TruMedia\'s inputs; fall seasons are scored from TrackMan, lined up with TruMedia using BC hitters who appear in both. Baseball America does not publish its exact weights, so this follows their method rather than copying their numbers.'],
     ['Expected movement (IVB vs x, HB vs x)', 'What a pitch type usually does for pitchers with the same arm slot (release height, release side and extension) and velocity. Each pitch is compared with the 60 most similar pitches of the same type thrown by other pitchers in this site\'s data (BC and opponents, all seasons), with lefties mirrored so both hands share one pool. IVB vs x: + means more carry or less drop than expected. HB vs x is in arm-side terms: + means more arm-side run, − means more glove-side sweep. On the movement chart, dashed rings show the expected spot and a dashed line runs to the actual average.'],
     ['VAA', 'Vertical approach angle: how steeply the pitch enters the zone. Flatter (closer to 0) four-seamers tend to miss more bats.'],
-    ['Percentile rankings', 'Each bar ranks a player against qualified Boston College players in the same season (red = better, blue = worse). Hitters qualify with 5 or more plate appearances and pitchers with 5 or more batters faced. Non-qualified players are shown faded against the same pool.'],
-    ['IP and R', 'Innings pitched and runs come from TrackMan outs-on-play and runs-scored tagging. They are close to the official box score but are not official, and runs are not split into earned and unearned.'],
+    ['Percentile rankings', 'Each bar ranks a player against qualified Boston College players in the same season (red = better, blue = worse). Hitters qualify with 5 or more plate appearances. Non-qualified players are shown faded against the same pool.'],
     ['Results-only games', 'Games uploaded as plate-appearance results instead of a full TrackMan file. They count toward PA, AB, hits, AVG, OBP, SLG, wOBA, K%, BB%, 2K Win and batted-ball type. If the file also has TrackMan batted-ball columns (ExitSpeed, Angle, Direction, Distance), those balls in play also count toward exit velocity, hard-hit and barrel rates, xBA/xSLG/xwOBA and the spray charts. Pitch-level stats (pitch counts, swing, chase and whiff rates, bat tracking) only come from full TrackMan files.'],
+    ['6 pillars leaderboard', 'The Home page ranks BC hitters on the six pillars of offense: 3<2% and 3-2 Win% from the execution chart, Ratio (BB + HBP − K), Hard Hit% (95+ mph), wOBA and 2K Win%. Players tied on the same value share a rank; at 100%, more chances ranks higher (3/3 ahead of 2/2). Each board shows the top 5 plus anyone tied for 5th, and the TEAM box is the whole roster\'s total. A player is listed once he has at least one success (an executed chance, a hard-hit ball, a two-strike win, a walk or HBP); wOBA needs the qualifying plate appearances shown on the board.'],
     ['2K Win %', 'Share of plate appearances that reached two strikes and did not end in a strikeout (a hit, walk, HBP or ball in play all count as wins). Uses TrackMan and results-only games.'],
     ['Execution', 'Hit-and-run, stolen bases, bunting, 3-2 and the other categories on the Execution tab come straight from the coaching staff\'s weekly execution chart, matched to players by jersey number. Green means the player or team is at or above the staff goal for that category; red means below it.'],
     ['Data corrections', 'A few TrackMan tagging mistakes confirmed by the staff are fixed during every build (listed on the Data status page and in scripts/corrections.json).'],
-    ['Power 4 percentiles', 'When TruMedia data is loaded, percentile bars can rank a BC player against every qualified hitter or pitcher in the ACC, SEC, Big Ten and Big 12 for that season (TruMedia season stats; fall data is compared with the most recent spring). The BC player\'s own numbers still come from this site\'s TrackMan data. Stats TruMedia doesn\'t provide are ranked against BC and marked BC.'],
+    ['Power 4 percentiles', 'When TruMedia data is loaded, percentile bars can rank a BC player against every qualified hitter in the ACC, SEC, Big Ten and Big 12 for that season (TruMedia season stats; fall data is compared with the most recent spring). The BC player\'s own numbers still come from this site\'s TrackMan data. Stats TruMedia doesn\'t provide are ranked against BC and marked BC.'],
     ['Seasons', 'Games from January–July are grouped as Spring; August–December as Fall. Fall data includes intrasquad scrimmages.'],
   ];
   app.innerHTML = `<div class="phead"><div><span class="eyebrow">Reference</span><h1>Glossary</h1></div></div>
@@ -3551,10 +3389,10 @@ function initSearch() {
     const q = inp.value.trim().toLowerCase();
     if (!q) { list.hidden = true; return; }
     const m = S.players.map((p, i) => ({ p, i, nm: niceName(p.n).toLowerCase() }))
-      .filter(o => o.nm.includes(q) || o.p.n.toLowerCase().includes(q))
+      .filter(o => isHitter(o.p) && (o.nm.includes(q) || o.p.n.toLowerCase().includes(q)))
       .sort((a, b) => (b.p.bc - a.p.bc) || (a.nm.indexOf(q) - b.nm.indexOf(q)) || a.nm.localeCompare(b.nm)).slice(0, 12);
     items = m; act = m.length ? 0 : -1;
-    list.innerHTML = m.map((o, k) => `<a href="#player-${esc(o.p.k)}" class="${k === act ? 'act' : ''}"><span>${esc(niceName(o.p.n))}</span><span class="tag">${o.p.bc ? (o.p.pit.length && o.p.hit.length ? 'BC · two-way' : o.p.pit.length && !o.p.hit.length ? 'BC · P' : 'BC') : esc(teamName(o.p.t))}</span></a>`).join('') || '<div class="empty" style="padding:10px 12px">No player found</div>';
+    list.innerHTML = m.map((o, k) => `<a href="#player-${esc(o.p.k)}" class="${k === act ? 'act' : ''}"><span>${esc(niceName(o.p.n))}</span><span class="tag">${esc(o.p.pos || 'BC')}</span></a>`).join('') || '<div class="empty" style="padding:10px 12px">No player found</div>';
     list.hidden = false;
   };
   inp.oninput = show;
@@ -3571,26 +3409,25 @@ function initSearch() {
 async function route() {
   const h = decodeURIComponent(location.hash.replace(/^#/, ''));
   S.vreg = [];
-  if (S.section == null) S.section = ls.get('section', 'hitting');
+  S.section = 'hitting';
   { const sec = sectionFor(h || 'home'); if (sec && (SEC_OF[h] || h.startsWith('pg-') || h.startsWith('ncaa-p-') || h.startsWith('scout-'))) S.section = sec; }
   drawSubnav(h);
   try {
     if (!S.meta.seasons.length) { app.innerHTML = '<p class="empty">No data has been uploaded yet. Add TrackMan files to the data folder of the repository.</p>'; return; }
     if (!h || h === 'home') await pageHome();
-    else if (h === 'hitting' || h === 'pitching') await pageLeaders(h);
-    else if (h === 'arsenal') await pageArsenal();
+    else if (h === 'hitting') await pageLeaders(h);
     else if (h === 'spray') await pageSpray();
     else if (h === 'games') await pageGames();
     else if (h.startsWith('game-')) { const m = h.match(/^game-(.+)-(\d+)$/); if (m) await pageGame(m[1], +m[2]); }
     else if (h.startsWith('player-')) await pagePlayer(h.slice(7));
     else if (h === 'defense') await pageDefense();
-    else if (h.startsWith('pg-')) { const m = h.match(/^pg-(\d{4}-(?:spring|fall))-(\d+)-(hit|pit)-(.+)$/); if (m) await pagePlayerGame(m[1], +m[2], m[3], m[4]); }
+    else if (h.startsWith('pg-')) { const m = h.match(/^pg-(\d{4}-(?:spring|fall))-(\d+)-(hit|pit)-(.+)$/); if (m && m[3] === 'hit') await pagePlayerGame(m[1], +m[2], 'hit', m[4]); else if (m) await pagePlayer(m[4]); else await pageHome(); }
     else if (h === 'search') await pageSearch();
     else if (h === 'scout') await pageScout();
     else if (h.startsWith('scout-t-')) await pageScoutTeam(decodeURIComponent(h.slice(8)));
     else if (h.startsWith('scout-p-')) await pageScoutPitcher(decodeURIComponent(h.slice(8)));
     else if (h === 'ncaa') await pageNcaa();
-    else if (h.startsWith('ncaa-p-')) { const m = h.match(/^ncaa-p-(\d{4})-(hitting|pitching)-(.+)$/); if (m) await pageNcaaPlayer(+m[1], m[2], m[3]); }
+    else if (h.startsWith('ncaa-p-')) { const m = h.match(/^ncaa-p-(\d{4})-(hitting|pitching)-(.+)$/); if (m && m[2] === 'hitting') await pageNcaaPlayer(+m[1], m[2], m[3]); else await pageNcaa(); }
     else if (h === 'glossary') pageGlossary();
     else if (h === 'video') await pageVideo();
     else if (h === 'profile') await pageProfile();
