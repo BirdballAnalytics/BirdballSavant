@@ -2244,7 +2244,7 @@ function bindGoals(i, ui) {
 
 /* ---------- Defense tab: the staff's defensive chart (RPs, Es, MPs, B2Bs) ---------- */
 const DEF_KEYS = [['rp', 'RPs'], ['e', 'Es'], ['mp', 'MPs'], ['b2b', 'B2Bs'], ['total', 'Total']];
-const defSeasons = () => [...new Set([...Object.keys(S.meta.defense || {}), ...Object.keys(S.meta.defense_adv || {})])].sort((a, b) => S.meta.seasons.findIndex(s => s.id === a) - S.meta.seasons.findIndex(s => s.id === b));
+const defSeasons = () => [...new Set([...Object.keys(S.meta.defense || {}), ...Object.keys(S.meta.defense_adv || {}), ...Object.keys(S.meta.catching || {})])].sort((a, b) => S.meta.seasons.findIndex(s => s.id === a) - S.meta.seasons.findIndex(s => s.id === b));
 const defFmt = v => v == null ? '—' : (v > 0 ? '+' : v < 0 ? '−' : '') + (Math.abs(v) % 1 ? Math.abs(v).toFixed(2).replace(/0$/, '') : Math.abs(v));
 const defNum = v => !v ? '' : (Math.abs(v) % 1 ? v.toFixed(2).replace(/0$/, '') : String(v));
 const defCls = v => v > 0 ? 'df-pos' : v < 0 ? 'df-neg' : 'df-zero';
@@ -2301,6 +2301,58 @@ function advancedDefense(sid) {
       <tbody>${[...a.positioning].sort((x, y) => POS_ORDER.indexOf(x.pos) - POS_ORDER.indexOf(y.pos) || y.n - x.n).map(o => `<tr><td class="l">${pn(o)}</td><td class="l">${o.pos}</td><td>${o.n}</td><td>${o.depth}</td></tr>`).join('')}</tbody></table></div></div></section>` : ''}`;
 }
 const POS_ORDER = ['1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF'];
+/* ---------- Catching (scripts/catching.py): framing + throwing ---------- */
+const saeClear = o => o.n >= 100 && o.sae != null && Math.abs(o.sae) >= o.moe;
+const sgnF = (v, d = 1) => v == null ? '—' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(d);
+const catName = o => { const i = o.k != null ? S.pidx.get(o.k) : null; return i != null ? `<a href="#player-${esc(o.k)}">${esc(niceName(S.players[i].n))}</a>` : esc(niceName(o.name)); };
+function framingSvg(pts) {   // catcher's view: green = strike he got that is usually a ball, red = usually a strike, called a ball
+  const k = 80, W = 300, H = 330, X = v => 150 - v * k, Y = v => 318 - (v - 0.2) * k, sh = 0.24;
+  let g = `<rect x="${X(ZW + sh)}" y="${Y(ZT + sh)}" width="${(2 * (ZW + sh)) * k}" height="${(ZT - ZB + 2 * sh) * k}" fill="none" stroke="var(--line-strong)" stroke-dasharray="4 4"/>
+    <rect x="${X(ZW - sh)}" y="${Y(ZT - sh)}" width="${(2 * (ZW - sh)) * k}" height="${(ZT - ZB - 2 * sh) * k}" fill="none" stroke="var(--line-strong)" stroke-dasharray="4 4"/>
+    <rect class="zone" x="${X(ZW)}" y="${Y(ZT)}" width="${2 * ZW * k}" height="${(ZT - ZB) * k}"/>`;
+  const pl = 150 - 0.71 * k, pw = 1.42 * k, py = Y(0.35);
+  g += `<path class="plate" d="M${pl},${py} h${pw} v6 l-${pw / 2},6 l-${pw / 2},-6 Z"/>`;
+  for (const [x, z, y] of pts) {
+    if (x < -1.85 || x > 1.85 || z < 0.3 || z > 4.2) continue;
+    g += y ? `<circle cx="${X(x).toFixed(1)}" cy="${Y(z).toFixed(1)}" r="5" fill="#2f9f66" fill-opacity=".8" stroke="var(--surface)" stroke-width="1"/>`
+      : `<circle cx="${X(x).toFixed(1)}" cy="${Y(z).toFixed(1)}" r="5" fill="#d0583a" fill-opacity=".8" stroke="var(--surface)" stroke-width="1"/>`;
+  }
+  return svg(W, H, g, 'Framing: strikes gained and lost, catcher\'s view');
+}
+const framingLegend = o => `<div class="legend"><span><i style="background:#2f9f66"></i>Strikes gained (${o.stolen ?? 0}): called strikes that are usually balls</span><span><i style="background:#d0583a"></i>Strikes lost (${o.lost ?? 0}): called balls that are usually strikes</span><span class="muted">Dashed lines = shadow zone · catcher's view</span></div>`;
+function catchTable(rows, cs, withName) {
+  const sae = o => o.sae == null ? '<td>—</td>' : `<td class="${saeClear(o) ? defCls(o.sae) : 'df-zero'}"><b>${sgnF(o.sae)}</b></td>`;
+  return `<div class="tbl-wrap"><table class="df-t"><thead><tr>${withName ? '<th class="l">Catcher</th>' : '<th class="l">Season</th>'}
+      <th title="Taken pitches called a ball or a strike">Called</th><th>Strikes</th><th title="Called strikes an average catcher gets on the same pitches">Expected</th><th title="Strikes Above Expected">SAE</th><th>Margin</th><th title="Runs saved by framing">Framing runs</th>
+      <th title="Called-strike rate on taken pitches in the shadow zone. ${cs ? `Everyone that season: ${F.pct(cs.lgShadow)}%` : ''}">Shadow strike %</th>
+      <th title="Throws to second base">Throws to 2B</th><th title="Average / best: catch to the fielder's glove at second">Pop time</th><th title="Catch to release">Exchange</th><th title="Average throw velocity to second">Velo to 2B</th><th title="Average of his 3 hardest throws">Arm</th></tr></thead>
+    <tbody>${rows.map(o => `<tr><td class="l">${withName ? catName(o) : esc(o.season)}</td><td>${o.n || '—'}</td><td>${o.strikes ?? '—'}</td><td>${o.xstrikes != null ? o.xstrikes.toFixed(1) : '—'}</td>${sae(o)}<td>${o.moe != null ? '±' + o.moe.toFixed(1) : '—'}</td>
+      <td class="${saeClear(o) ? defCls(o.runs) : ''}">${sgnF(o.runs)}</td><td>${o.shadow != null ? F.pct(o.shadow) + '%' : '—'}</td>
+      <td>${o.t2 ?? '—'}</td><td>${o.pop != null ? `${o.pop.toFixed(2)} <span class="muted small">/ ${o.popBest.toFixed(2)}</span>` : '—'}</td><td>${o.exch != null ? o.exch.toFixed(2) : '—'}</td><td>${o.velo2 != null ? o.velo2.toFixed(1) : '—'}</td><td>${o.arm != null ? o.arm.toFixed(1) : '—'}</td></tr>`).join('')}</tbody></table></div>`;
+}
+function catchingSection(sid) {
+  const cs = S.meta.catching?.[sid]; if (!cs || !cs.catchers.length) return '';
+  const ui = S.ui.def || (S.ui.def = {}), framed = cs.catchers.filter(o => (o.pts || []).length);
+  const cur = framed.find(o => o.name === ui.cat) || framed[0];
+  return `<h2 class="df-h">Catching <span class="muted small">TrackMan</span></h2>
+    <section class="panel df-adv"><div class="panel-h"><h2>Framing &amp; throwing</h2><span class="note">BC catchers · ${esc(seasonLabel(sid))} · ${F.int(cs.called)} called pitches graded</span></div>
+      ${catchTable(cs.catchers, cs, true)}
+      <p class="muted small" style="margin:8px 0 0">Framing compares each called pitch with how often that pitch (location, batter side, pitcher hand, count) is called a strike, with the model set to each season's zone. SAE = strikes above expected; framing runs = those strikes × what a strike is worth in that count (about ${cs.runsPerStrike != null ? cs.runsPerStrike.toFixed(2) : '0.2'} runs on average). Grey = inside the margin of error or under 100 called pitches. Pop time, exchange and velo are throws to second base; throws after strikeouts (around the horn) are left out.</p></section>
+    ${cur ? `<section class="panel df-adv"><div class="panel-h"><h2>Strikes gained &amp; lost</h2>${framed.length > 1 ? segmented('df-cat', framed.map(o => [o.name, niceName(o.name)]), cur.name, v => { ui.cat = v; route(); }) : `<span class="note">${esc(niceName(cur.name))}</span>`}</div>
+      <div class="chart-box" style="max-width:340px">${framingSvg(cur.pts)}</div>${framingLegend(cur)}</section>` : ''}`;
+}
+// player page: catching lines for a catcher
+function catcherPanel(p) {
+  const rows = Object.entries(S.meta.catching || {}).flatMap(([sid, cs]) => cs.catchers.filter(o => o.k === p.k).map(o => ({ ...o, sid, season: seasonLabel(sid) })))
+    .sort((a, b) => S.meta.seasons.findIndex(s => s.id === a.sid) - S.meta.seasons.findIndex(s => s.id === b.sid));
+  if (!rows.length) return '';
+  const last = [...rows].reverse().find(o => (o.pts || []).length);
+  return `<section class="panel df-me"><div class="panel-h"><h2>Catching</h2><span class="note"><a href="#defense">Defense tab ›</a></span></div>
+    ${catchTable(rows, null, false)}
+    ${last ? `<h3 style="margin:14px 0 6px">Strikes gained &amp; lost <span class="muted small">${esc(last.season)}</span></h3><div class="chart-box" style="max-width:340px">${framingSvg(last.pts)}</div>${framingLegend(last)}` : ''}
+    <p class="muted small" style="margin:8px 0 0">See the Glossary for SAE, framing runs, shadow strike %, pop time, exchange and arm.</p></section>`;
+}
+
 async function pageDefense() {
   setNav('defense');
   const ss = defSeasons(), ui = S.ui.def || (S.ui.def = {});
@@ -2308,7 +2360,7 @@ async function pageDefense() {
   const sid = ss.includes(ui.season) ? ui.season : ss.includes(S.season) ? S.season : ss[ss.length - 1], dc = S.meta.defense?.[sid];
   const seasonCtl = ss.length > 1 ? segmented('df-season', ss.map(s => [s, seasonLabel(s)]), sid, v => { ui.season = v; route(); }) : `<span class="muted">${esc(seasonLabel(sid))}</span>`;
   if (!dc) { app.innerHTML = `<div class="phead"><div><span class="eyebrow">Boston College</span><h1>Defense</h1></div><div class="controls">${seasonCtl}</div></div>
-    <p class="muted">No defensive chart for ${esc(seasonLabel(sid))}.</p>${advancedDefense(sid)}`; return; }
+    <p class="muted">No defensive chart for ${esc(seasonLabel(sid))}.</p>${advancedDefense(sid)}${catchingSection(sid)}`; return; }
   const gsum = k => dc.groups.filter(g => (k === 'pap') === /pap|pitch/i.test(g.name)).reduce((a, g) => a + (g.total.total || 0), 0);
   const pos = dc.summary.pos ?? gsum('pos'), pap = dc.summary.pap ?? gsum('pap'), team = dc.summary.team ?? pos + pap;
   // one line per player across groups (a player can be in the infield and outfield charts)
@@ -2327,10 +2379,11 @@ async function pageDefense() {
     <p class="muted small" style="margin:-4px 0 14px">Total = RPs − Es − MPs − B2Bs. From the staff's defensive chart (${esc(dc.file || '')}).</p>
     <div class="df-lists">${list(top, 'Top of the chart')}${list(bottom, 'Bottom of the chart')}</div>
     <div class="df-grid">${dc.groups.map((g, n) => defTable(g, 'df-g' + n)).join('')}</div>
-    ${advancedDefense(sid)}`;
+    ${advancedDefense(sid)}${catchingSection(sid)}`;
 }
-// player page: his lines on the defensive chart (any season that has one)
-function defensePanel(p) {
+// player page: his lines on the defensive chart (any season that has one), then catching for catchers
+const defensePanel = p => chartDefensePanel(p) + catcherPanel(p);
+function chartDefensePanel(p) {
   const lines = [];
   for (const sid of defSeasons()) { const dc = S.meta.defense?.[sid]; if (!dc) continue; for (const g of dc.groups) for (const r of g.rows) if (r.k === p.k && (r.rp || r.e || r.mp || r.b2b)) lines.push({ season: dc.label, group: g.name, ...r }); }
   const fl = defSeasons().flatMap(sid => (S.meta.defense_adv?.[sid]?.fielders || []).filter(f => f.k === p.k).map(f => ({ season: seasonLabel(sid), ...f })));
@@ -3357,6 +3410,18 @@ function pageGlossary() {
       ['SQZ', 'Squeeze bunt.'],
       ['HBP', 'Hit-by-pitch.'],
     ]],
+    ['Catching', [
+      ['Framing', 'How many extra strikes a catcher gets. Every taken pitch called a ball or a strike gets the chance it is called a strike, from where it crossed the plate, batter side, pitcher hand and the count, learned from every called pitch in this site\'s data and set to each season\'s strike zone (fall intrasquads have their own umpires, so fall catchers are compared with the other catchers that fall).'],
+      ['Called', 'Taken pitches he caught that were called a ball or a strike (balls in the dirt and intentional balls left out).'],
+      ['Expected strikes', 'Called strikes an average catcher would get on the same pitches.'],
+      ['SAE (Strikes Above Expected)', 'Called strikes minus expected strikes. + = he got more strikes than an average catcher. The margin (95%) shows how much chance alone can move it; grey numbers are inside it or under 100 called pitches.'],
+      ['Framing runs', 'Runs saved by framing: each extra strike is worth what turning a ball into a strike is worth in that count (more with two strikes or three balls), from this site\'s run values.'],
+      ['Shadow strike %', 'Called-strike rate on taken pitches in the shadow zone, the edges of the zone about a ball\'s width in and out, where framing makes the difference.'],
+      ['Strikes gained / lost', 'The zone chart on the Defense tab and catchers\' pages: green = called strikes that are usually balls, red = called balls that are usually strikes. Catcher\'s view.'],
+      ['Pop time', 'TrackMan throw tracking on throws to second base: time from the pitch hitting his glove to the ball reaching the fielder\'s glove at second. Average and best are shown; lower is better.'],
+      ['Exchange', 'Time from the catch to the release of his throw to second.'],
+      ['Velo to 2B / Arm', 'Velo to 2B = average throw velocity to second (mph). Arm = average of his three hardest throws. Throws after strikeouts (around the horn) are left out.'],
+    ]],
     ['Player pages & dashboards', [
       ['Percentile rankings', 'Each bar ranks a hitter against qualified Boston College hitters in the same season (red = better, blue = worse). Non-qualified hitters are shown faded against the same pool. With TruMedia data loaded, the bars can rank against every qualified hitter in the ACC, SEC, Big Ten and Big 12 instead (fall data is compared with the most recent spring); stats TruMedia doesn\'t provide are ranked against BC and marked BC.'],
       ['Trends', 'Rolling numbers over his last 15 games (or all games so far): xwOBA with wOBA dashed behind it, chase %, whiff % and hard-hit %. The dashed flat line is his season average.'],
@@ -3369,7 +3434,7 @@ function pageGlossary() {
   const n = G.reduce((a, s) => a + s[1].length, 0);
   app.innerHTML = `<div class="phead"><div><span class="eyebrow">Reference</span><h1>Glossary</h1></div>
       <div class="controls"><input type="search" id="gl-q" placeholder="Find a stat (e.g. chase, barrel)" autocomplete="off" style="width:240px"></div></div>
-    <p class="muted small" style="margin:0 0 12px">${n} hitting terms · jump to: ${G.map(([s], k) => `<a href="#glossary" data-gl="${k}">${esc(s)}</a>`).join(' · ')}</p>
+    <p class="muted small" style="margin:0 0 12px">${n} terms · jump to: ${G.map(([s], k) => `<a href="#glossary" data-gl="${k}">${esc(s)}</a>`).join(' · ')}</p>
     ${G.map(([s, items], k) => `<section class="panel prose gl-sec" style="max-width:none" id="gl-${k}"><h2 style="margin-bottom:8px">${esc(s)}</h2>
       <dl class="gloss">${items.map(([t, d]) => `<dt>${esc(t)}</dt><dd>${esc(d)}</dd>`).join('')}</dl></section>`).join('')}
     <p class="empty" id="gl-none" hidden>No term matches that search.</p>`;
