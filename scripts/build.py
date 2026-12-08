@@ -24,7 +24,8 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import video  # noqa: E402  (AWRE / TruMedia clip matching)
-import pitchgrades  # noqa: E402  (Stuff+ / Location+ / Pitching+)
+import pitchgrades
+import defense  # noqa: E402  (expected outs, Outs Above Expected, player positioning)
 import runvalue  # noqa: E402  (pitch run values + swing-decision model)
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -64,14 +65,14 @@ USECOLS = [
     "PlayResult", "OutsOnPlay", "RunsScored", "RelSpeed", "SpinRate", "SpinAxis",
     "InducedVertBreak", "HorzBreak", "RelHeight", "RelSide", "Extension",
     "VertApprAngle", "PlateLocHeight", "PlateLocSide", "ExitSpeed", "Angle",
-    "Direction", "Distance", "HangTime", "BatSpeed", "VerticalAttackAngle",
+    "Direction", "Bearing", "Distance", "HangTime", "BatSpeed", "VerticalAttackAngle",
     "HorizontalAttackAngle", "HomeTeam", "AwayTeam", "Stadium", "Level",
 ]
 NUMERIC = [
     "PitchNo", "Inning", "PAofInning", "PitchofPA", "Outs", "Balls", "Strikes",
     "OutsOnPlay", "RunsScored", "RelSpeed", "SpinRate", "SpinAxis", "InducedVertBreak",
     "HorzBreak", "RelHeight", "RelSide", "Extension", "VertApprAngle", "PlateLocHeight",
-    "PlateLocSide", "ExitSpeed", "Angle", "Direction", "Distance", "HangTime",
+    "PlateLocSide", "ExitSpeed", "Angle", "Direction", "Bearing", "Distance", "HangTime",
     "BatSpeed", "VerticalAttackAngle", "HorizontalAttackAngle",
 ]
 
@@ -104,12 +105,16 @@ def read_file(path: Path):
     if df is None:
         return None, "could not read file"
     df.columns = [str(c).strip() for c in df.columns]
+    if defense.looks_like_positioning(df):
+        return "positioning", df
     if "PitchCall" in df.columns and "Pitcher" in df.columns:
         df = df.reindex(columns=USECOLS + [c for c in df.columns if c not in USECOLS])
         df = df[USECOLS].copy()
         df["_ncols"] = df.notna().sum(axis=1)
         df["_file"] = str(path.relative_to(ROOT))
         return "trackman", df
+    if looks_like_defense(df):
+        return "defense", df
     if looks_like_execution(df):
         return "execution", df
     if result_col(df) and any(c.lower() == "batter" for c in df.columns):
@@ -126,6 +131,8 @@ def load_all() -> tuple[pd.DataFrame, list[tuple[Path, pd.DataFrame]], list[dict
     )
     log(f"Found {len(files)} data file(s) in data/")
     frames, results, manifest, executions = [], [], [], []
+    defenses.clear()
+    positionings.clear()
     for p in files:
         t = time.time()
         kind, df = read_file(p)
@@ -144,6 +151,22 @@ def load_all() -> tuple[pd.DataFrame, list[tuple[Path, pd.DataFrame]], list[dict
                 manifest.append({"file": p.name, "rows": len(ex["rows"]), "kind": "Execution chart", "status": "ok",
                                  "updated": ex["updated"]})
                 log(f"  {p.name}: execution chart, {len(ex['rows'])} hitters, updated {ex['updated']}")
+            continue
+        if kind == "positioning":
+            positionings.append(df)
+            manifest.append({"file": p.name, "rows": int(len(df)), "kind": "Player positioning", "status": "ok"})
+            log(f"  {p.name}: player positioning, {len(df)} pitches")
+            continue
+        if kind == "defense":
+            dc = parse_defense(p)
+            if dc is None:
+                manifest.append({"file": p.name, "rows": 0, "kind": "Defensive chart", "status": "skipped: could not read the chart"})
+                log(f"  ! {p.name}: defensive chart not understood, skipped")
+            else:
+                dc["file"] = p.name
+                defenses.append(dc)
+                manifest.append({"file": p.name, "rows": sum(len(g["rows"]) for g in dc["groups"]), "kind": "Defensive chart", "status": "ok"})
+                log(f"  {p.name}: defensive chart ({dc['label']}), " + ", ".join(f"{len(g['rows'])} {g['name'].lower()}" for g in dc["groups"]))
             continue
         if kind == "results":
             results.append((p, df))
@@ -274,6 +297,102 @@ def parse_execution(path: Path):
     return {"season": sid, "label": label, "updated": upd.isoformat() if upd else None,
             "cats": [{k: c[k] for k in ("key", "label", "a", "b")} for c in cats],
             "rows": rows, "team": team, "goal": goal}
+
+
+# ----------------------------------------------------------------------------
+# Defensive chart (coaching staff's sheet: RPs, Es, MPs, B2Bs by player, in groups)
+# ----------------------------------------------------------------------------
+DEF_COLS = ["RPs", "Es", "MPs", "B2Bs", "Total"]
+defenses: list[dict] = []          # filled by load_all()
+positionings: list = []            # TrackMan player-positioning files, filled by load_all()
+
+
+def looks_like_defense(df):
+    cells = [str(c) for c in df.columns] + [str(v) for v in df.head(30).to_numpy().ravel()]
+    txt = " ".join(cells).lower()
+    return "defensive chart" in txt or sum(c.strip() in DEF_COLS for c in cells) >= 4
+
+
+def parse_defense(path: Path):
+    try:
+        g = pd.read_csv(path, header=None, dtype=str, keep_default_na=False) if path.suffix.lower() == ".csv" \
+            else pd.read_excel(path, header=None, dtype=str, sheet_name=0).fillna("")
+    except Exception as e:
+        log(f"  ! {path.name}: could not read ({e})")
+        return None
+    g = g.astype(str).apply(lambda c: c.str.strip())
+    num = lambda v: (lambda x: x)(float(v.replace(",", ""))) if re.fullmatch(r"-?\d+(\.\d+)?", v.replace(",", "")) else None
+    top = " ".join(" ".join(r) for r in g.head(6).to_numpy())
+    m = re.search(r"updated\s*(?:through|thru)?:?[\s,]*(fall|spring)\s*(20\d{2})", top, re.I) or re.search(r"(fall|spring)\s*(20\d{2})", top, re.I)
+    if not m:
+        y = re.search(r"(20\d{2})\s*season", top, re.I)
+        if not y:
+            return None
+        m = re.match(r"(fall)\s*(\d+)", f"fall {y.group(1)}")
+    sid, label = f"{m.group(2)}-{m.group(1).lower()}", f"{m.group(1).title()} {m.group(2)}"
+    summary = {}
+    for r in g.to_numpy():
+        for j, v in enumerate(r):
+            key = {"pos. players chart =": "pos", "total pap chart =": "pap", "team defense =": "team"}.get(v.lower())
+            if key:
+                vals = [num(x) for x in r[j + 1:] if num(x) is not None]
+                if vals:
+                    summary[key] = vals[0]
+    groups, cur, cols = [], None, None
+    for i in range(len(g)):
+        row = list(g.iloc[i])
+        nonblank = [v for v in row if v]
+        if "Player" in row and sum(v in DEF_COLS for v in row) >= 3:
+            title = ""
+            for k in range(i - 1, max(-1, i - 4), -1):
+                prev = [v for v in g.iloc[k] if v]
+                if prev:
+                    title = prev[0]
+                    break
+            cols = {c: row.index(c) for c in DEF_COLS if c in row}
+            pj = row.index("Player")
+            cur = {"name": title or f"Group {len(groups) + 1}", "rows": [], "total": None, "_pj": pj}
+            groups.append(cur)
+            continue
+        if cur is None or not nonblank:
+            continue
+        name = row[cur["_pj"]] if cur["_pj"] < len(row) else ""
+        if not name:
+            continue
+        vals = {c.lower(): (num(row[j]) if j < len(row) else None) for c, j in cols.items()}
+        rec = {"rp": vals.get("rps") or 0, "e": vals.get("es") or 0, "mp": vals.get("mps") or 0, "b2b": vals.get("b2bs") or 0}
+        rec["total"] = vals.get("total") if vals.get("total") is not None else rec["rp"] - rec["e"] - rec["mp"] - rec["b2b"]
+        if name.lower() == "total":
+            cur["total"] = rec
+            cur = None
+            continue
+        rec["label"] = name
+        cur["rows"].append(rec)
+    for gr in groups:
+        gr.pop("_pj", None)
+        if gr["total"] is None:
+            gr["total"] = {k: round(sum(r[k] for r in gr["rows"]), 2) for k in ("rp", "e", "mp", "b2b", "total")}
+    if not groups:
+        return None
+    return {"season": sid, "label": label, "summary": summary, "groups": groups, "cols": DEF_COLS}
+
+
+def match_defense(dc, bc_players):
+    """Chart names are last names ("Solier") or initial + last ("B. Ryan"); find the BC player."""
+    def parts(p):
+        last, _, first = p["n"].partition(",")
+        return last.strip().lower(), first.strip().lower()
+    for gr in dc["groups"]:
+        pitchers = "pap" in gr["name"].lower() or "pitch" in gr["name"].lower()
+        for r in gr["rows"]:
+            lab = r["label"].strip()
+            m = re.match(r"^([A-Za-z])\.\s*(.+)$", lab)
+            ini, last = (m.group(1).lower(), m.group(2).lower()) if m else (None, lab.lower())
+            cands = [p for p in bc_players if parts(p)[0].replace("'", "") == last.replace("'", "") and (ini is None or parts(p)[1].startswith(ini))]
+            if len(cands) > 1:   # prefer current roster, then the role that fits the group
+                cands.sort(key=lambda p: (p.get("num") is None, not (p["pit"] if pitchers else p["hit"]), -len(p["pit"] if pitchers else p["hit"])))
+            p = cands[0] if cands else None
+            r["k"], r["name"] = (p["k"], p["n"]) if p else (None, lab)
 
 
 def apply_corrections(df):
@@ -993,6 +1112,17 @@ def build():
                 log(f"  roster: {rp['name']} has no data yet; added an empty profile")
         by_num[rp["num"]] = {"name": rp["name"], "k": p["k"] if p else None}
 
+    defense_chart = {}
+    for dc in defenses:
+        match_defense(dc, bc_players)
+        defense_chart[dc["season"]] = dc
+        miss = [r["label"] for gr in dc["groups"] for r in gr["rows"] if r["k"] is None]
+        if miss:
+            log(f"  defensive chart {dc['label']}: names not matched to a BC player: {miss}")
+
+    defense_adv = defense.advanced_defense(df, positionings, BC_CODES,
+                                           lambda n: (lambda k: k if k in players else None)(pkey(n, BC_CANON)), log)
+
     execution = {}
     for ex in sorted(executions, key=lambda e: (e["updated"] or "", e["file"])):
         for row in ex["rows"]:
@@ -1112,7 +1242,7 @@ def build():
     meta = {
         "built": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "seasons": seasons_meta, "files": manifest, "teams": teams,
-        "bc": BC_CANON, "players": players_out, "execution": execution, "corrections": corr_report, "bats": bats_report,
+        "bc": BC_CANON, "players": players_out, "execution": execution, "defense": defense_chart, "defense_adv": defense_adv, "corrections": corr_report, "bats": bats_report,
         "ncaa": ncaa_index(),
         "runvalue": rv_report,
         "grades": grades_report,
