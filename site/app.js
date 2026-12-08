@@ -1320,16 +1320,12 @@ function pillarBoards(se) {
     let rk = 0; L.forEach((o, k) => { o.rk = k && key(o) === key(L[k - 1]) ? L[k - 1].rk : k + 1; rk = o.rk; });
     const show = L.filter(o => o.rk <= 5);
     const val = o => (o.int ? sgn(o.v) : o.avg ? F.avg(o.v) : pct(o.v));
-    const p = o => S.players[o.i];
-    const rows = show.map(o => `<a class="pl-row${o.rk === 1 ? ' lead' : ''}" href="#player-${esc(p(o).k)}"><span class="pl-rk">${o.rk}</span>
-        <span class="pl-nm">${p(o).num != null ? `<span class="pl-no">#${esc(p(o).num)}</span>` : ''}${esc(niceName(p(o).n))}</span>
-        <span class="pl-vl"><b>${val(o)}</b><small>${esc(o.sub)}</small></span></a>`).join('');
-    return `<div class="pl-card${show.length > 5 ? ' dense' : ''}"><div class="pl-h">${b.team ? `<div class="pl-tm"><span>Team</span><b>${b.team.v}</b><small>${esc(b.team.sub)}</small></div>` : ''}
-        <h3>${esc(b.t)}</h3><p>${esc(b.s)}</p></div>
-      <div class="pl-rows">${rows || `<p class="pl-empty">${esc(b.empty || 'No qualifiers yet')}</p>`}</div></div>`;
+    const rows = show.map(o => `<li class="${o.rk === 1 ? 'lead' : ''}"><span class="rk">${o.rk}</span><span class="nm">${plink(o.i)}</span><span class="vl">${val(o)}<small class="muted">${esc(o.sub)}</small></span></li>`).join('');
+    return `<div class="lcard"><h3>${esc(b.t)}${b.team ? `<span class="pl-team">Team <b>${b.team.v}</b> <span class="muted">${esc(b.team.sub)}</span></span>` : ''}</h3>
+      <p class="muted small pl-sub">${esc(b.s)}</p><ol>${rows || `<li class="muted">${esc(b.empty || 'No qualifiers yet')}</li>`}</ol></div>`;
   };
-  return `<section class="pl-board"><div class="panel-h"><h2>6 Pillars leaderboard</h2><span class="note">${esc(se.label)} · BC hitters · top 5${ex?.updated ? ` · execution chart through ${esc(fmtDate(ex.updated))}` : ''}</span></div>
-    <div class="pl-grid">${B.map(card).join('')}</div></section>`;
+  return `<section class="pl-board"><div class="panel-h"><h2>6 Pillars leaders</h2><span class="note">${esc(se.label)} · BC hitters · top 5${ex?.updated ? ` · execution chart through ${esc(fmtDate(ex.updated))}` : ''}</span></div>
+    <div class="leaders">${B.map(card).join('')}</div></section>`;
 }
 
 async function pageHome() {

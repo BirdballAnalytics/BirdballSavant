@@ -572,36 +572,16 @@ table.df-t td.df-tot { font-weight: 800; }
 .df-field .df-lbl { font-size: 10px; fill: var(--ink); font-weight: 600; }
 @media (max-width: 860px) { .df-pos-wrap { grid-template-columns: 1fr; } }
 
-/* ---------- Home: 6 pillars leaderboard (BC Cardinal + Gold, like the weekly Top-5 graphic) ---------- */
+/* ---------- Home: 6 pillars leaders (same cards as the batted-ball leaders) ---------- */
 .pl-board { margin-bottom: 22px; }
-.pl-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
-@media (max-width: 980px) { .pl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 600px) { .pl-grid { grid-template-columns: minmax(0, 1fr); } }
-.pl-card { background: var(--surface); border: 3px solid var(--maroon); border-radius: 6px; overflow: hidden; display: flex; flex-direction: column; }
-.pl-h { background: var(--gold); color: var(--maroon); padding: 10px 12px 8px; border-bottom: 4px solid var(--maroon); min-height: 86px; }
-.pl-h h3 { font-family: var(--f-display); font-weight: 700; font-size: 1.7rem; line-height: 1; margin: 0; color: var(--maroon); text-transform: uppercase; letter-spacing: .3px; }
-.pl-h p { margin: 4px 0 0; font-weight: 600; font-size: .72rem; line-height: 1.2; text-transform: uppercase; letter-spacing: .8px; opacity: .85; }
-.pl-tm { float: right; margin: -2px -4px 0 10px; background: var(--maroon); color: #fff; border-radius: 4px; padding: 5px 9px 6px; text-align: center; min-width: 78px; }
-.pl-tm span { display: block; font-family: var(--f-display); font-weight: 600; font-size: .68rem; letter-spacing: 2px; text-transform: uppercase; color: #dbcca6; }
-.pl-tm b { display: block; font-family: var(--f-display); font-weight: 700; font-size: 1.45rem; line-height: 1.05; }
-.pl-tm small { display: block; font-weight: 600; font-size: .66rem; color: #dbcca6; white-space: nowrap; }
-.pl-rows { display: flex; flex-direction: column; }
-.pl-row { display: flex; align-items: center; gap: 10px; padding: 7px 12px; min-height: 50px; color: var(--ink); text-decoration: none; border-bottom: 1.5px solid var(--gold-soft); }
-.pl-row:last-child { border-bottom: 0; }
-.pl-row:hover { background: var(--surface-2); text-decoration: none; }
-.pl-row.lead, .pl-row.lead:hover { background: var(--maroon); color: #fff; }
-.pl-rk { font-family: var(--f-display); font-weight: 700; font-size: 1.5rem; width: 22px; text-align: center; color: var(--maroon); flex: none; }
-.pl-row.lead .pl-rk { color: #dbcca6; }
-html[data-theme="dark"] .pl-row:not(.lead) .pl-rk { color: var(--link); }
-@media (prefers-color-scheme: dark) { html:not([data-theme="light"]) .pl-row:not(.lead) .pl-rk { color: var(--link); } }
-.pl-nm { flex: 1; min-width: 0; font-weight: 700; font-size: 1rem; line-height: 1.1; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pl-no { display: block; font-weight: 600; font-size: .74rem; letter-spacing: .8px; opacity: .7; }
-.pl-row.lead .pl-no { color: #dbcca6; opacity: 1; }
-.pl-vl { text-align: right; flex: none; }
-.pl-vl b { display: block; font-family: var(--f-display); font-weight: 700; font-size: 1.45rem; line-height: 1; }
-.pl-vl small { font-weight: 600; font-size: .7rem; opacity: .75; white-space: nowrap; }
-.pl-row.lead small { color: #dbcca6; opacity: 1; }
-.pl-card.dense .pl-row { min-height: 40px; padding: 5px 12px; }
-.pl-card.dense .pl-no { display: inline; margin-right: 6px; }
-.pl-card.dense .pl-vl b { font-size: 1.2rem; }
-.pl-empty { margin: 0; padding: 14px 12px; color: var(--muted); font-size: .9rem; }
+.pl-board .lcard h3 { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 0; }
+.pl-team { font-size: .78rem; font-weight: 600; white-space: nowrap; }
+.pl-team b { color: var(--ink); }
+.pl-sub { margin: 0 0 6px; }
+.pl-board .lcard .vl { text-align: right; white-space: nowrap; }
+.pl-board .lcard .vl small { display: block; font-family: var(--f-body); font-weight: 400; font-size: .72rem; line-height: 1.1; }
+.pl-board .lcard li:first-child .vl { color: inherit; }
+.pl-board .lcard li.lead .vl { color: var(--link); }
+.pl-board .leaders { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 980px) { .pl-board .leaders { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .pl-board .leaders { grid-template-columns: minmax(0, 1fr); } }
