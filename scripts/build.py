@@ -26,6 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import video  # noqa: E402  (AWRE / TruMedia clip matching)
 import pitchgrades
 import defense  # noqa: E402  (expected outs, Outs Above Expected, player positioning)
+import catching  # noqa: E402  (catcher framing and throwing)
 import runvalue  # noqa: E402  (pitch run values + swing-decision model)
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -67,6 +68,7 @@ USECOLS = [
     "VertApprAngle", "PlateLocHeight", "PlateLocSide", "ExitSpeed", "Angle",
     "Direction", "Bearing", "Distance", "HangTime", "BatSpeed", "VerticalAttackAngle",
     "HorizontalAttackAngle", "HomeTeam", "AwayTeam", "Stadium", "Level",
+    "ThrowSpeed", "PopTime", "ExchangeTime", "TimeToBase", "BasePositionX", "BasePositionZ",
 ]
 NUMERIC = [
     "PitchNo", "Inning", "PAofInning", "PitchofPA", "Outs", "Balls", "Strikes",
@@ -74,6 +76,7 @@ NUMERIC = [
     "HorzBreak", "RelHeight", "RelSide", "Extension", "VertApprAngle", "PlateLocHeight",
     "PlateLocSide", "ExitSpeed", "Angle", "Direction", "Bearing", "Distance", "HangTime",
     "BatSpeed", "VerticalAttackAngle", "HorizontalAttackAngle",
+    "ThrowSpeed", "PopTime", "ExchangeTime", "TimeToBase", "BasePositionX", "BasePositionZ",
 ]
 
 
@@ -1123,6 +1126,9 @@ def build():
     defense_adv = defense.advanced_defense(df, positionings, BC_CODES,
                                            lambda n: (lambda k: k if k in players else None)(pkey(n, BC_CANON)), log)
 
+    catching_stats = catching.catcher_stats(df, BC_CODES,
+                                            lambda n: (lambda k: k if k in players else None)(pkey(n, BC_CANON)), log)
+
     execution = {}
     for ex in sorted(executions, key=lambda e: (e["updated"] or "", e["file"])):
         for row in ex["rows"]:
@@ -1242,7 +1248,7 @@ def build():
     meta = {
         "built": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "seasons": seasons_meta, "files": manifest, "teams": teams,
-        "bc": BC_CANON, "players": players_out, "execution": execution, "defense": defense_chart, "defense_adv": defense_adv, "corrections": corr_report, "bats": bats_report,
+        "bc": BC_CANON, "players": players_out, "execution": execution, "defense": defense_chart, "defense_adv": defense_adv, "catching": catching_stats, "corrections": corr_report, "bats": bats_report,
         "ncaa": ncaa_index(),
         "runvalue": rv_report,
         "grades": grades_report,
