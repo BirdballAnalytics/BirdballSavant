@@ -2138,7 +2138,7 @@ const PILLARS = [
   { k: 'hhPct', label: 'Hard Hit%', goal: 0.45, fmt: v => Math.round(v * 100) + '%', goalTxt: '45%+', tip: 'Batted balls at 95+ mph' },
   { k: 'woba', label: 'wOBA', goal: 0.415, fmt: F.avg, goalTxt: '.415+', tip: 'Weighted on-base average' },
   { k: '32', label: '3-2 Win%', goal: 0.60, fmt: v => Math.round(v * 100) + '%', goalTxt: '60%+', tip: 'Execution chart: 3-2 counts won' },
-  { k: 'k2win', label: '2K Win%', goal: 0.85, fmt: v => Math.round(v * 100) + '%', goalTxt: '85%+', tip: 'Plate appearances that reached two strikes and did not end in a strikeout' },
+  { k: 'k2win', label: '2K Win%', goal: 0.65, fmt: v => Math.round(v * 100) + '%', goalTxt: '65%+', tip: 'Plate appearances that reached two strikes and did not end in a strikeout' },
 ];
 function pillarValues(i, se, me) {
   const ex = S.meta.execution?.[se.id], row = ex?.rows.find(r => r.k === S.players[i].k);
@@ -3264,7 +3264,7 @@ function pageGlossary() {
       ['Data corrections', 'A few TrackMan tagging mistakes confirmed by the staff are fixed during every build. They are listed on the Data status page and in scripts/corrections.json.'],
     ]],
     ['6 pillars of BC offense', [
-      ['6 pillars', 'The staff\'s six offensive goals: 3<2% above 70%, a positive Ratio, Hard Hit% of 45%+, wOBA of .415+, 3-2 Win% of 60%+ and 2K Win% of 85%+. They appear on Home, on each player\'s Goals panel and on the coach dashboard.'],
+      ['6 pillars', 'The staff\'s six offensive goals: 3<2% above 70%, a positive Ratio, Hard Hit% of 45%+, wOBA of .415+, 3-2 Win% of 60%+ and 2K Win% of 65%+. They appear on Home, on each player\'s Goals panel and on the coach dashboard.'],
       ['3<2%', 'From the staff\'s offensive execution chart: times executed ÷ opportunities.'],
       ['Ratio', 'Walks plus hit-by-pitches minus strikeouts (BB + HBP − K). Higher is better: 4 BB/HBP and 1 K = +3. The goal is any positive number.'],
       ['3-2 Win%', 'From the execution chart: full-count plate appearances won ÷ full-count plate appearances.'],
