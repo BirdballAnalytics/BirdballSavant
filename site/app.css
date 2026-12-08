@@ -547,14 +547,3 @@ table.tg th { white-space: nowrap; line-height: 1.25; }
 table.tg td.tg-c.met { background: rgba(47, 143, 91, .22); color: inherit; font-weight: 700; }
 table.tg td.tg-c.miss { background: rgba(208, 164, 58, .14); }
 table.tg tfoot td { border-top: 2px solid var(--line-strong); }
-
-/* ---------- weekly report ---------- */
-.panel.wk, .panel.focus { margin-bottom: 14px; }
-.wk-hl { margin: 10px 0 0; color: var(--muted); line-height: 1.5; } .wk-hl b { color: var(--ink); }
-table.wk-pt td, table.wk-pt th { white-space: nowrap; }
-.wk-ar { font-size: .7rem; } .wk-ar.up { color: #2f9f66; } .wk-ar.dn { color: #c8962f; } .wk-ar.eq { color: var(--muted); }
-.wk-ok { color: #2f9f66; font-weight: 800; }
-.wk-gm { padding: 10px 0; border-top: 1px solid var(--line); } .wk-gm:first-of-type { border-top: none; padding-top: 0; }
-.wk-gh { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; } .wk-gh .wk-ln { margin-left: auto; font-weight: 700; }
-.wk-gm .lg-pas { margin-top: 6px; }
-.wk-goal { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); } .wk-goal:first-of-type { border-top: none; }
