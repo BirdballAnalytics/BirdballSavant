@@ -3256,47 +3256,133 @@ function downloadCSV(rows, se) {
 /* ---------- glossary & data ---------- */
 function pageGlossary() {
   setNav('glossary');
-  const g = [
-    ['xBA / xSLG / xwOBA', 'Expected batting average, slugging and wOBA. Each tracked batted ball gets the average result of balls hit at a similar exit velocity and launch angle, learned from every tracked ball in this site\'s data (BC and opponents). Walks, HBP and strikeouts count at their actual value.'],
-    ['wOBA', 'Weighted on-base average, using MLB linear weights: BB .69, HBP .72, 1B .89, 2B 1.27, 3B 1.62, HR 2.10. Denominator is AB + BB + SF + HBP.'],
-    ['Barrel', 'A batted ball hit 95+ mph at a launch angle of 10° to 30°, the same definition TruMedia uses, so BC numbers line up with the D1 numbers on the NCAA pages and in Hit+. Barrel% is barrels per batted ball with a tracked exit velocity (bunts left out).'],
-    ['Hard-Hit %', 'Share of tracked batted balls hit 95 mph or harder. Bunts are excluded from all batted-ball quality stats.'],
-    ['Sweet-Spot %', 'Share of tracked batted balls with a launch angle between 8° and 32°.'],
-    ['EV90', 'The 90th-percentile exit velocity, a steadier measure of top-end power than max EV.'],
-    ['Bat Speed', 'Average TrackMan bat speed on swings between 50 and 95 mph (readings outside that range are checked swings, bunts or tracking errors and are removed). Only available in games where bat tracking was on.'],
-    ['Bat tracking', 'TrackMan bat speed and attack angles, recorded only in games where bat tracking was on, and only for swings between 50 and 95 mph. Fast-Swing% is the share of those swings at 75+ mph. Attack Angle is the bat\'s vertical angle at contact; Ideal AA% is the share between 5° and 20°. Attack Direction is the bat\'s horizontal angle, shown toward the pull or opposite field.'],
-    ['Squared-Up % / Blast %', 'Per tracked contact. A ball is squared up when its exit velocity reaches 80% of the most the swing could produce (1.23 × bat speed + 0.23 × pitch speed, the MLB Statcast formula). A blast is contact where squared-up % × 100 + bat speed is at least 164. Swing length is not recorded by TrackMan, so it is not shown.'],
-    ['Zone', `The strike zone used for Zone%, Chase% and zone charts is ±${ZW} ft from the center of the plate (plate plus a ball's width) and ${ZB}–${ZT} ft high.`],
-    ['Chase %', 'Swings at pitches outside the zone ÷ pitches outside the zone.'],
-    ['Whiff %', 'Swinging strikes ÷ swings.'],
-    ['IVB / HB', 'Induced vertical break and horizontal break in inches, from TrackMan. Movement, release and pitch location charts on pitcher pages are drawn from the pitcher\'s point of view. Hitter zone profiles and hitter game charts are drawn from the catcher\'s point of view.'],
-    ['Run Value', 'How many runs each pitch added or took away, from the count and base-out run value matrix (RE288): the change in run expectancy from before the pitch to after it, plus any runs that scored. TrackMan does not record baserunners, so the base state is rebuilt from play results. The count matrix is lightly repaired where small samples made it illogical (so a ball never costs the hitter and a strike never helps him), and run expectancy for each base-out state comes from this site\'s games, smoothed so that more runners or fewer outs always means more runs. The Data status page lists every adjustment. Hitter pages show runs added by the hitter.'],
-    ['Stuff+', 'How good a pitch is from its flight alone: velocity, induced vertical and horizontal break, spin, extension, release height and side, and how different it is from his main fastball (velo and movement), plus whether the batter is same- or opposite-handed. Location is left out. A model trained on every TrackMan pitch in our data (BC and opponents) learns how often pitches like it get swung through and how many runs they save when hitters swing; Stuff+ is half each. A pitcher is never graded on his own pitches (the model is fit without them). 100 = average pitch in our data; every 10 points = 1 standard deviation. In testing it tracked real whiff rates well, including from one season to the next.'],
-    ['Location+', 'How good his spots are: the runs a pitch is expected to save given where it crossed the plate, the count and batter hand, ignoring what the ball itself did. Rewards strikes on the edges early and chase pitches with two strikes. 100 = average.'],
-    ['Pitching+', 'Stuff and location together: the runs a pitch is expected to save from its flight, spot, count and batter hand. Balls in play are valued by their contact quality (exit velo and launch angle), not where they landed. 100 = average.'],
-    ['Edge%', 'Share of pitches in the shadow zone, about a ball width inside and outside the edge of the strike zone. Heart% is the middle of the zone, Chase zone% just off the plate, Waste% well off it (Baseball Savant attack zones).'],
-    ['Approach angle (VAA)', 'The angle a pitch comes into the plate. Four-seamers thrown higher are naturally flatter, so we compare each one with the average at the same height. A fastball flatter than expected (+) plays up at the top of the zone and should live there.'],
-    ['Trends', 'Rolling numbers over his last 15 games (or all games so far): xwOBA with wOBA dashed behind it, chase %, whiff % and hard-hit %. The dashed flat line is his season average. When wOBA sits well below xwOBA he has been unlucky; well above, lucky.'],
-    ['Pulled air %', 'Share of batted balls that are pulled and in the air (launch angle 10°+). Pulling the ball in the air is the strongest batted-ball predictor of home-run power. Pulled FB% is pulled fly balls only (25°–50°).'],
-    ['Count approach', 'Swing % in each of the 12 counts, colored against the BC team in the same count (red = swings more, blue = less), with first-pitch swing %, swing % in hitter\'s counts, 3-1 swing % and chase % with two strikes and when behind.'],
-    ['By pitch velocity', 'A hitter\'s results against pitches in each velocity range (95+, 90–95, 85–90, 80–85, under 80): swing, whiff and chase rates, plus the plate appearances that ended on a pitch in that range.'],
-    ['Good decision', 'Game pages grade every pitch a hitter sees as a good or bad swing/take decision. It judges the decision, not the result. Start: for the pitch\'s attack zone and the count, swinging and taking are each worth a certain number of runs on average across that season\'s data. Then his damage heat map (xwOBA on contact in each zone, on his player page under Zone profile → Damage) adjusts it: where he does more damage than the league, swinging is worth more; where he does less, taking is. Small samples are pulled toward his overall level. He made a good decision if he picked the option worth more for him. Hover a Good/Bad tag to see his damage in that zone.'],
-    ['Attack zones', 'Baseball Savant\'s split of the strike zone: Heart (green) is the middle of the zone, Shadow (yellow) the edges, about a ball\'s width in and out, Chase (red) just off the plate and Waste (grey) well off it. Swing runs and take runs add up the run value of the pitches swung at and taken in each zone.'],
-    ['Swing/Take grade', 'Baseball Savant\'s Swing/Take method: every pitch is credited with its run value (what actually happened, from the count and base-out state before and after the pitch, plus runs scored), and those values are added up for swings and takes in each region (heart, shadow, chase, waste). Swing runs + take runs = run value. The grade puts run value per 100 pitches on the 20–80 scale: on player pages against every hitter in that season\'s data with 40+ pitches, and on game pages against every hitter-game with 8+ pitches. On pitch-by-pitch pages each pitch shows its region, swing or take, and its run value (green = good for the hitter, red = bad).'],
-    ['Hit+', 'Baseball America\'s hitting-quality metric. Five inputs (contact %, 90th-percentile exit velocity, chase %, barrel % and xwOBA on contact) are measured separately against fastballs, breaking balls and offspeed pitches. Each is regressed toward average by sample size, put on a 100 / 10-SD scale and weighted by how strongly it tracks wOBA, and the three pitch types count equally. Here the scale is set by every D1 hitter in the TruMedia pull, so 100 = D1 average and 110 = one standard deviation better. BC hitters that TruMedia has use TruMedia\'s inputs; fall seasons are scored from TrackMan, lined up with TruMedia using BC hitters who appear in both. Baseball America does not publish its exact weights, so this follows their method rather than copying their numbers.'],
-    ['Expected movement (IVB vs x, HB vs x)', 'What a pitch type usually does for pitchers with the same arm slot (release height, release side and extension) and velocity. Each pitch is compared with the 60 most similar pitches of the same type thrown by other pitchers in this site\'s data (BC and opponents, all seasons), with lefties mirrored so both hands share one pool. IVB vs x: + means more carry or less drop than expected. HB vs x is in arm-side terms: + means more arm-side run, − means more glove-side sweep. On the movement chart, dashed rings show the expected spot and a dashed line runs to the actual average.'],
-    ['VAA', 'Vertical approach angle: how steeply the pitch enters the zone. Flatter (closer to 0) four-seamers tend to miss more bats.'],
-    ['Percentile rankings', 'Each bar ranks a player against qualified Boston College players in the same season (red = better, blue = worse). Hitters qualify with 5 or more plate appearances. Non-qualified players are shown faded against the same pool.'],
-    ['Results-only games', 'Games uploaded as plate-appearance results instead of a full TrackMan file. They count toward PA, AB, hits, AVG, OBP, SLG, wOBA, K%, BB%, 2K Win and batted-ball type. If the file also has TrackMan batted-ball columns (ExitSpeed, Angle, Direction, Distance), those balls in play also count toward exit velocity, hard-hit and barrel rates, xBA/xSLG/xwOBA and the spray charts. Pitch-level stats (pitch counts, swing, chase and whiff rates, bat tracking) only come from full TrackMan files.'],
-    ['6 pillars leaderboard', 'The Home page ranks BC hitters on the six pillars of offense: 3<2% and 3-2 Win% from the execution chart, Ratio (BB + HBP − K), Hard Hit% (95+ mph), wOBA and 2K Win%. Players tied on the same value share a rank; at 100%, more chances ranks higher (3/3 ahead of 2/2). Each board shows the top 5 plus anyone tied for 5th, and the TEAM box is the whole roster\'s total. A player is listed once he has at least one success (an executed chance, a hard-hit ball, a two-strike win, a walk or HBP); wOBA needs the qualifying plate appearances shown on the board.'],
-    ['2K Win %', 'Share of plate appearances that reached two strikes and did not end in a strikeout (a hit, walk, HBP or ball in play all count as wins). Uses TrackMan and results-only games.'],
-    ['Execution', 'Hit-and-run, stolen bases, bunting, 3-2 and the other categories on the Execution tab come straight from the coaching staff\'s weekly execution chart, matched to players by jersey number. Green means the player or team is at or above the staff goal for that category; red means below it.'],
-    ['Data corrections', 'A few TrackMan tagging mistakes confirmed by the staff are fixed during every build (listed on the Data status page and in scripts/corrections.json).'],
-    ['Power 4 percentiles', 'When TruMedia data is loaded, percentile bars can rank a BC player against every qualified hitter in the ACC, SEC, Big Ten and Big 12 for that season (TruMedia season stats; fall data is compared with the most recent spring). The BC player\'s own numbers still come from this site\'s TrackMan data. Stats TruMedia doesn\'t provide are ranked against BC and marked BC.'],
-    ['Seasons', 'Games from January–July are grouped as Spring; August–December as Fall. Fall data includes intrasquad scrimmages.'],
+  const G = [
+    ['Basics', [
+      ['Seasons', 'Games from January–July are grouped as Spring; August–December as Fall. Fall data includes intrasquad scrimmages.'],
+      ['Qualified', `Rate stats, leaderboards and percentiles count a hitter as qualified at ${MIN_PA}+ plate appearances. Some boards set their own minimum, shown on the board (for example 15+ PA for wOBA on Home, 10+ batted balls for Barrel %).`],
+      ['Results-only games', 'Games uploaded as plate-appearance results instead of a full TrackMan file (for example away games). They count toward PA, AB, hits, AVG, OBP, SLG, wOBA, K%, BB%, Ratio and 2K Win. If the file also has TrackMan batted-ball columns (ExitSpeed, Angle, Direction, Distance), those balls in play also count toward exit velocity, hard-hit and barrel rates, expected stats and spray charts. Pitch-level stats (swing, chase, whiff, bat tracking) only come from full TrackMan files.'],
+      ['Data corrections', 'A few TrackMan tagging mistakes confirmed by the staff are fixed during every build. They are listed on the Data status page and in scripts/corrections.json.'],
+    ]],
+    ['6 pillars of BC offense', [
+      ['6 pillars', 'The staff\'s six offensive goals: 3<2% above 70%, a positive Ratio, Hard Hit% of 45%+, wOBA of .415+, 3-2 Win% of 60%+ and 2K Win% of 85%+. They appear on Home, on each player\'s Goals panel and on the coach dashboard.'],
+      ['3<2%', 'From the staff\'s offensive execution chart: times executed ÷ opportunities.'],
+      ['Ratio', 'Walks plus hit-by-pitches minus strikeouts (BB + HBP − K). Higher is better: 4 BB/HBP and 1 K = +3. The goal is any positive number.'],
+      ['3-2 Win%', 'From the execution chart: full-count plate appearances won ÷ full-count plate appearances.'],
+      ['2K Win%', 'Plate appearances that reached two strikes and did not end in a strikeout (a hit, walk, HBP or ball in play all count as wins) ÷ two-strike plate appearances. Uses TrackMan and results-only games.'],
+      ['6 Pillars leaders (Home)', 'Ranks BC hitters on each pillar. Players with the same value share a rank; at 100%, more chances ranks higher (3/3 ahead of 2/2). Each board shows the top 5 plus anyone tied for 5th. A player is listed once he has at least one success (an executed chance, a hard-hit ball, a two-strike win, a walk or HBP). The Team number is the whole roster\'s total.'],
+      ['Personal goals', 'Two or three goals each player picks with the staff, shown under the pillars on his page. A goal tied to a stat tracks itself; a written goal is shown as text.'],
+    ]],
+    ['Standard stats', [
+      ['G', 'Games with at least one tracked plate appearance.'],
+      ['PA', 'Plate appearances: every completed trip to the plate.'],
+      ['AB', 'At-bats: plate appearances minus walks, hit-by-pitches and sacrifices.'],
+      ['H / 2B / 3B / HR', 'Hits, doubles, triples and home runs.'],
+      ['XBH', 'Extra-base hits: doubles + triples + home runs.'],
+      ['H-AB', 'Hits and at-bats in a game, for example 2-4.'],
+      ['BB / HBP / SO', 'Walks, hit-by-pitches and strikeouts.'],
+      ['AVG', 'Batting average: hits ÷ at-bats.'],
+      ['OBP', 'On-base percentage: (H + BB + HBP) ÷ (AB + BB + HBP + SF).'],
+      ['SLG', 'Slugging percentage: total bases ÷ at-bats.'],
+      ['OPS', 'On-base plus slugging: OBP + SLG.'],
+      ['ISO', 'Isolated power: SLG − AVG, so only extra bases count.'],
+      ['BABIP', 'Batting average on balls in play: (H − HR) ÷ (AB − SO − HR + SF). It can be lower than AVG when a hitter has home runs, because home runs count as hits for AVG but are left out of BABIP.'],
+      ['wOBA', 'Weighted on-base average: every way of reaching base weighted by how many runs it is worth (MLB linear weights BB .69, HBP .72, 1B .89, 2B 1.27, 3B 1.62, HR 2.10), divided by AB + BB + SF + HBP. Same scale as OBP; about .320 is average.'],
+      ['K% / BB%', 'Strikeouts and walks per plate appearance.'],
+    ]],
+    ['Expected stats & Hit+', [
+      ['xBA / xSLG / xwOBA', 'Expected batting average, slugging and wOBA. Each tracked batted ball gets the average result of balls hit at a similar exit velocity and launch angle, learned from every tracked ball in this site\'s data (BC and opponents). Walks, HBP and strikeouts count at their actual value. They show the quality of contact without the luck of where the ball landed.'],
+      ['wOBA − xwOBA', 'Actual wOBA minus expected. Well above 0 = results have outrun his contact (lucky); well below 0 = unlucky, better results should come.'],
+      ['Hit+', 'Baseball America\'s hitting-quality metric. Five inputs (contact %, 90th-percentile exit velocity, chase %, barrel % and xwOBA on contact) are measured separately against fastballs, breaking balls and offspeed pitches. Each is regressed toward average by sample size, put on a 100 / 10-SD scale and weighted by how strongly it tracks wOBA, and the three pitch types count equally. 100 = D1 average and 110 = one standard deviation better (scale set by every D1 hitter in the TruMedia pull). Fall seasons are scored from TrackMan, lined up with TruMedia using BC hitters who appear in both. Baseball America does not publish its exact weights, so this follows their method rather than copying their numbers.'],
+    ]],
+    ['Batted ball', [
+      ['BBE', 'Batted-ball events: balls in play with a tracked exit velocity. Bunts are left out of every batted-ball quality stat.'],
+      ['Exit velocity (EV)', 'How hard the ball left the bat, in mph. Avg EV is the average of all batted balls; Max EV is the hardest one.'],
+      ['EV90', 'The 90th-percentile exit velocity: a steadier measure of top-end power than Max EV.'],
+      ['LA (launch angle)', 'The vertical angle the ball leaves the bat, in degrees. Below 10° is usually a ground ball; 10°–25° a line drive; 25°–50° a fly ball; above 50° a popup.'],
+      ['Hard Hit%', 'Share of batted balls hit 95 mph or harder.'],
+      ['Sweet Spot%', 'Share of batted balls with a launch angle between 8° and 32°.'],
+      ['Barrel / Barrel%', 'A barrel is a ball hit 95+ mph at a launch angle of 10° to 30°, the same definition TruMedia uses. Barrels is the count; Barrel% is barrels ÷ batted balls.'],
+      ['Max Dist', 'Longest tracked batted-ball distance, in feet.'],
+      ['GB% / LD% / FB% / PU%', 'Share of batted balls that are ground balls, line drives, fly balls and popups, from TrackMan\'s hit-type tag.'],
+      ['Pull% / Straight% / Oppo%', 'Direction of batted balls. Pull = more than 15° toward his pull side (left field for a righty, right field for a lefty); Oppo = more than 15° the other way; Straight = in between.'],
+      ['Pulled Air%', 'Share of batted balls that are pulled and in the air (launch angle 10°+). Pulling the ball in the air is the strongest batted-ball predictor of home-run power.'],
+      ['Pulled FB%', 'Share of batted balls that are pulled fly balls (25°–50°).'],
+      ['Spray chart', 'Where each batted ball landed (or was fielded), colored by result or exit velocity.'],
+      ['Exit velo & launch angle chart', 'Every batted ball by exit velocity and launch angle. The shaded box is 95+ mph at 8°–32°, the hard-hit sweet spot.'],
+      ['Hardest-hit balls', 'The batted balls with the highest exit velocity, with launch angle, distance and result.'],
+    ]],
+    ['Plate discipline', [
+      ['Pitches', 'Pitches seen.'],
+      ['Zone', `The strike zone used for zone stats is ±${ZW} ft from the center of the plate (plate plus a ball's width) and ${ZB}–${ZT} ft high.`],
+      ['Swing%', 'Swings ÷ pitches seen.'],
+      ['Z-Swing%', 'Swings at pitches in the zone ÷ pitches in the zone.'],
+      ['Chase%', 'Swings at pitches outside the zone ÷ pitches outside the zone. Lower is better.'],
+      ['Whiff%', 'Swinging strikes ÷ swings. Lower is better.'],
+      ['Contact%', 'Swings that made contact (foul or in play) ÷ swings.'],
+      ['Z-Contact%', 'Contact on swings at pitches in the zone ÷ swings at pitches in the zone.'],
+      ['1st-Pitch Swing%', 'Share of plate appearances where he swung at the first pitch.'],
+      ['Count approach', 'Swing % in each of the 12 counts, colored against the BC team in the same count (red = swings more, blue = less), with first-pitch swing %, swing % in hitter\'s counts, 3-1 swing % and chase % with two strikes and when behind.'],
+      ['By pitch velocity', 'Results against pitches in each velocity range (95+, 90–95, 85–90, 80–85, under 80 mph): swing, whiff and chase rates, plus the plate appearances that ended on a pitch in that range.'],
+      ['Splits', 'His stats vs right-handed and left-handed pitchers, and vs fastballs (four-seam, sinker, cutter), breaking balls (slider, sweeper, curveball, knuckleball) and offspeed (changeup, splitter).'],
+    ]],
+    ['Swing decisions & run value', [
+      ['Attack zones', 'Baseball Savant\'s split of the strike zone: Heart (green) is the middle of the zone, Shadow (yellow) the edges, about a ball\'s width in and out, Chase (red) just off the plate and Waste (grey) well off it.'],
+      ['Run Value', 'How many runs each pitch added or took away for the hitter, from the count and base-out run value matrix (RE288): the change in run expectancy from before the pitch to after it, plus any runs that scored. TrackMan does not record baserunners, so the base state is rebuilt from play results. The Data status page lists the adjustments made to the matrix. + = good for the hitter.'],
+      ['Swing RV / Take RV', 'Swing runs and take runs: the run value of every pitch he swung at and every pitch he took, in each attack zone. Swing RV + Take RV = Run Value.'],
+      ['RV/100', 'Run value per 100 pitches seen, so hitters who saw more or fewer pitches are on the same footing.'],
+      ['Swing/Take grade', 'RV/100 on the 20–80 scouting scale: 50 = average, 60 = one standard deviation better. On player pages he is compared with every hitter in that season\'s data with 40+ pitches; on game pages with every hitter-game with 8+ pitches.'],
+      ['Good decision / Good Dec. %', 'Every pitch a hitter sees is graded as a good or bad swing/take decision. It judges the decision, not the result. For the pitch\'s attack zone and count, swinging and taking are each worth a certain number of runs on average; his damage map then adjusts it (where he does more damage than the league, swinging is worth more; where he does less, taking is). He made a good decision if he picked the option worth more for him. Good Dec. % = good decisions ÷ pitches. Bad swings and bad takes are the two kinds of mistakes.'],
+      ['Damage (xwOBA on contact)', 'Expected wOBA on the balls he put in play, by zone or pitch type: how much damage he does when he makes contact there.'],
+      ['Zone profile', 'A heat map of the strike zone, catcher\'s view, showing damage, xwOBA, batting average, exit velo, swing %, whiff % or pitches seen in each part of the zone.'],
+      ['Damage by pitch type', 'The same zone maps split by pitch type, so you can see where he hurts fastballs vs breaking balls vs offspeed.'],
+    ]],
+    ['Bat tracking', [
+      ['Bat tracking', 'TrackMan bat sensor data, recorded only in games where bat tracking was on, and only for swings between 50 and 95 mph (readings outside that range are checked swings, bunts or errors and are removed).'],
+      ['Swings', 'Swings with a usable bat-tracking reading.'],
+      ['Bat Speed', 'Average speed of the sweet spot of the bat on tracked swings, in mph.'],
+      ['Top-10% Bat Spd / Max Bat Spd', 'Average of his fastest 10% of tracked swings, and his single fastest swing.'],
+      ['Fast-Swing%', 'Share of tracked swings at 75+ mph.'],
+      ['Attack Angle', 'The bat\'s vertical angle at contact, in degrees (+ = swinging up).'],
+      ['Ideal AA%', 'Share of swings with an attack angle between 5° and 20°.'],
+      ['Attack Dir.', 'The bat\'s horizontal angle at contact, toward the pull or opposite field.'],
+      ['Squared-Up%', 'Share of contact where the exit velocity reached 80%+ of the most the swing could produce (1.23 × bat speed + 0.23 × pitch speed, the MLB Statcast formula).'],
+      ['Blast%', 'Share of contact where squared-up % × 100 + bat speed is at least 164: fast and squared up at the same time. Swing length is not recorded by TrackMan, so it is not shown.'],
+    ]],
+    ['Execution chart', [
+      ['Execution', 'Categories on the Execution view of the Hitting leaderboard come straight from the coaching staff\'s execution chart, matched to players by jersey number, shown as executed ÷ opportunities. Green = at or above the staff goal; red = below it.'],
+      ['H&R', 'Hit-and-run.'],
+      ['SB2 / SB3', 'Stolen-base attempts of second and third.'],
+      ['SAC', 'Sacrifice bunt.'],
+      ['BFH', 'Bunt for a hit.'],
+      ['SQZ', 'Squeeze bunt.'],
+      ['HBP', 'Hit-by-pitch.'],
+    ]],
+    ['Player pages & dashboards', [
+      ['Percentile rankings', 'Each bar ranks a hitter against qualified Boston College hitters in the same season (red = better, blue = worse). Non-qualified hitters are shown faded against the same pool. With TruMedia data loaded, the bars can rank against every qualified hitter in the ACC, SEC, Big Ten and Big 12 instead (fall data is compared with the most recent spring); stats TruMedia doesn\'t provide are ranked against BC and marked BC.'],
+      ['Trends', 'Rolling numbers over his last 15 games (or all games so far): xwOBA with wOBA dashed behind it, chase %, whiff % and hard-hit %. The dashed flat line is his season average.'],
+      ['Game log', 'His line in every game of the season. Open a game for the pitch-by-pitch breakdown and video.'],
+      ['Last game', 'His most recent tracked game: H-AB, extra-base hits, walks, strikeouts, max exit velo and xwOBA, each at-bat\'s result and a button to watch his at-bats.'],
+      ['Heating up / Cooling off', 'On the coach dashboard: hitters whose xwOBA (or wOBA) over the last 5 games is well above or below their season number (8+ PA recently, 15+ on the season).'],
+      ['Standouts / Check in', 'On the coach dashboard\'s last game: Standouts had 2+ hits or 2+ hard-hit balls; Check in had 2+ strikeouts or fewer than 60% good decisions on 8+ pitches.'],
+    ]],
   ];
-  app.innerHTML = `<div class="phead"><div><span class="eyebrow">Reference</span><h1>Glossary</h1></div></div>
-    <div class="panel prose" style="max-width:none"><dl class="gloss">${g.map(([t, d]) => `<dt>${esc(t)}</dt><dd>${esc(d)}</dd>`).join('')}</dl></div>`;
+  const n = G.reduce((a, s) => a + s[1].length, 0);
+  app.innerHTML = `<div class="phead"><div><span class="eyebrow">Reference</span><h1>Glossary</h1></div>
+      <div class="controls"><input type="search" id="gl-q" placeholder="Find a stat (e.g. chase, barrel)" autocomplete="off" style="width:240px"></div></div>
+    <p class="muted small" style="margin:0 0 12px">${n} hitting terms · jump to: ${G.map(([s], k) => `<a href="#glossary" data-gl="${k}">${esc(s)}</a>`).join(' · ')}</p>
+    ${G.map(([s, items], k) => `<section class="panel prose gl-sec" style="max-width:none" id="gl-${k}"><h2 style="margin-bottom:8px">${esc(s)}</h2>
+      <dl class="gloss">${items.map(([t, d]) => `<dt>${esc(t)}</dt><dd>${esc(d)}</dd>`).join('')}</dl></section>`).join('')}
+    <p class="empty" id="gl-none" hidden>No term matches that search.</p>`;
+  $$('[data-gl]').forEach(a => a.onclick = e => { e.preventDefault(); $('#gl-' + a.dataset.gl).scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+  $('#gl-q').oninput = e => {
+    const q = e.target.value.trim().toLowerCase(); let any = false;
+    $$('.gl-sec').forEach(sec => {
+      let vis = 0; const dts = $$('dt', sec);
+      dts.forEach(dt => { const dd = dt.nextElementSibling, hit = !q || (dt.textContent + ' ' + dd.textContent).toLowerCase().includes(q); dt.hidden = dd.hidden = !hit; if (hit) vis++; });
+      sec.hidden = !vis; if (vis) any = true;
+    });
+    $('#gl-none').hidden = any;
+  };
 }
 function runValueStatus(R) {
   if (!R || R.error) return R?.error ? `<section class="panel"><div class="panel-h"><h2>Run values</h2></div><p style="margin:0">${esc(R.error)}</p></section>` : '';
