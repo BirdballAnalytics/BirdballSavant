@@ -2306,6 +2306,107 @@ function bindGoals(i, ui) {
   };
 }
 
+/* ---------- Defense tab: the staff's defensive chart (RPs, Es, MPs, B2Bs) ---------- */
+const DEF_KEYS = [['rp', 'RPs'], ['e', 'Es'], ['mp', 'MPs'], ['b2b', 'B2Bs'], ['total', 'Total']];
+const defSeasons = () => [...new Set([...Object.keys(S.meta.defense || {}), ...Object.keys(S.meta.defense_adv || {})])].sort((a, b) => S.meta.seasons.findIndex(s => s.id === a) - S.meta.seasons.findIndex(s => s.id === b));
+const defFmt = v => v == null ? '—' : (v > 0 ? '+' : v < 0 ? '−' : '') + (Math.abs(v) % 1 ? Math.abs(v).toFixed(2).replace(/0$/, '') : Math.abs(v));
+const defNum = v => !v ? '' : (Math.abs(v) % 1 ? v.toFixed(2).replace(/0$/, '') : String(v));
+const defCls = v => v > 0 ? 'df-pos' : v < 0 ? 'df-neg' : 'df-zero';
+function defTable(gr, id) {
+  const rows = [...gr.rows].sort((a, b) => b.total - a.total || b.rp - a.rp || a.label.localeCompare(b.label));
+  const nm = r => { const i = r.k != null ? S.pidx.get(r.k) : null; return i != null ? `<a href="#player-${esc(r.k)}">${S.players[i].num != null ? `<span class="muted">#${esc(S.players[i].num)}</span> ` : ''}${esc(niceName(S.players[i].n))}</a>` : esc(r.label); };
+  return `<section class="panel df-grp" id="${id}"><div class="panel-h"><h2>${esc(gr.name)}</h2><span class="note">Total <b class="${defCls(gr.total.total)}">${defFmt(gr.total.total)}</b></span></div>
+    <div class="tbl-wrap"><table class="df-t"><thead><tr><th class="l">Player</th>${DEF_KEYS.map(([, l]) => `<th>${l}</th>`).join('')}</tr></thead>
+    <tbody>${rows.map(r => `<tr><td class="l">${nm(r)}</td>${DEF_KEYS.map(([k]) => k === 'total' ? `<td class="df-tot ${defCls(r.total)}">${defFmt(r.total)}</td>` : `<td>${defNum(r[k])}</td>`).join('')}</tr>`).join('')}
+      <tr class="tot"><td class="l"><b>Total</b></td>${DEF_KEYS.map(([k]) => k === 'total' ? `<td class="df-tot ${defCls(gr.total.total)}">${defFmt(gr.total.total)}</td>` : `<td><b>${defNum(gr.total[k]) || '0'}</b></td>`).join('')}</tr></tbody></table></div></section>`;
+}
+// ---- Advanced defense (TrackMan): Outs Above Expected, by area of the field and by fielder ----
+const oaeFmt = v => v == null ? '—' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(1);
+const oaeClear = o => o.n >= 15 && Math.abs(o.oae) >= o.moe;
+const oaeCell = (o) => `<td class="df-tot ${oaeClear(o) ? defCls(o.oae) : 'df-zero'}" title="${oaeClear(o) ? 'Outside the margin of error' : o.n < 15 ? 'Too few chances to tell (under 15)' : 'Inside the margin of error: could be chance'}">${oaeFmt(o.oae)}</td><td class="muted">±${o.moe.toFixed(1)}</td>`;
+function fieldSvg(rows) {
+  // TrackMan field coordinates: x = feet toward center field, z = feet toward the 1B side. Home plate at the bottom.
+  const W = 420, H = 330, s = 0.8, cx = W / 2, cy = H - 14, P = (x, z) => [cx + z * s, cy - x * s];
+  const arc = r => { const a = P(r * Math.cos(Math.PI / 4), -r * Math.sin(Math.PI / 4)), b = P(r * Math.cos(Math.PI / 4), r * Math.sin(Math.PI / 4)); return `M${a[0]},${a[1]} A${r * s},${r * s} 0 0 1 ${b[0]},${b[1]}`; };
+  const foul = [P(0, 0), P(330 * Math.cos(Math.PI / 4), -330 * Math.sin(Math.PI / 4)), P(0, 0), P(330 * Math.cos(Math.PI / 4), 330 * Math.sin(Math.PI / 4))];
+  const bases = [[0, 0], [63.6, 63.6], [127.3, 0], [63.6, -63.6]].map(([x, z]) => P(x, z));
+  const names = [...new Set(rows.map(r => r.k || r.name))], col = n => `hsl(${(names.indexOf(n) * 137) % 360} 70% 62%)`;
+  const seen = {};
+  const dots = rows.map(r => { const [x, y] = P(r.x, r.z), alt = (seen[r.pos] = (seen[r.pos] || 0) + 1) % 2 === 0, id = r.k || r.name, nm = r.k != null && S.pidx.get(r.k) != null ? niceName(S.players[S.pidx.get(r.k)].n).split(' ').slice(-1)[0] : r.name.split(',')[0];
+    return `<g><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="5" fill="${col(id)}" stroke="#000" stroke-width=".6"><title>${esc(r.name)} at ${r.pos}: ${r.depth} ft from home, ${r.n} pitches</title></circle><text x="${(alt ? x - 7 : x + 7).toFixed(1)}" y="${(y + (alt ? 12 : 0) + 3.5).toFixed(1)}" text-anchor="${alt ? 'end' : 'start'}" class="df-lbl">${esc(nm)}</text></g>`; }).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" class="df-field" role="img" aria-label="Average fielder positions">
+    <path d="${arc(330)}" class="df-wall"/><path d="${arc(155)}" class="df-arc"/>
+    <path d="M${foul[0]} L${foul[1]} M${foul[2]} L${foul[3]}" class="df-line"/>
+    <path d="M${bases.map(b => b.join(',')).join(' L')} Z" class="df-dia"/>${dots}</svg>`;
+}
+function advancedDefense(sid) {
+  const a = S.meta.defense_adv?.[sid];
+  if (!a) return '';
+  const areas = [...a.areas].sort((x, y) => y.oae - x.oae), cov = a.coverage || {};
+  const fl = [...(a.fielders || [])].sort((x, y) => y.oae - x.oae || y.n - x.n);
+  const shiftN = Object.values(a.shifts || {}).reduce((s, v) => s + v, 0), shifted = shiftN - (a.shifts?.NoShift || 0);
+  const pn = o => { const i = o.k != null ? S.pidx.get(o.k) : null; return i != null ? `<a href="#player-${esc(o.k)}">${esc(niceName(S.players[i].n))}</a>` : esc(o.name); };
+  return `<h2 class="df-h">Advanced defense <span class="muted small">TrackMan</span></h2>
+    <section class="panel df-adv"><div class="panel-h"><h2>Outs Above Expected</h2><span class="note">Outs made vs. how often those balls are outs (exit velo, angle, direction, distance, hang time). Home runs and bunts left out.</span></div>
+      <div class="df-sum" style="grid-template-columns:repeat(3,1fr)">
+        <div class="df-tile main"><b class="${oaeClear(a.team) ? defCls(a.team.oae) : 'df-zero'}">${oaeFmt(a.team.oae)}</b><span>Team OAE · margin ±${a.team.moe.toFixed(1)}</span></div>
+        <div class="df-tile"><b>${Math.round(100 * a.team.outs / a.team.n)}%</b><span>Outs on balls in play</span></div>
+        <div class="df-tile"><b>${Math.round(100 * a.team.xouts / a.team.n)}%</b><span>Expected · ${a.team.n} balls in play</span></div></div>
+      <div class="tbl-wrap"><table class="df-t"><thead><tr><th class="l">Area of the field</th><th>Balls</th><th>Outs</th><th>Expected</th><th>OAE</th><th>Margin</th></tr></thead>
+        <tbody>${areas.map(o => `<tr><td class="l">${esc(o.area)}</td><td>${o.n}</td><td>${o.outs}</td><td>${o.xouts.toFixed(1)}</td>${oaeCell(o)}</tr>`).join('')}</tbody></table></div>
+      <p class="muted small" style="margin:8px 0 0">Grey = inside the margin of error or under 15 balls (could be chance). Colored = outside it.</p></section>
+    <section class="panel df-adv"><div class="panel-h"><h2>By fielder</h2><span class="note">${cov.games ? `From ${cov.games} of ${cov.games_all} games (${cov.bip} of ${cov.bip_all} balls in play) with player-positioning files` : 'Needs player-positioning files'}</span></div>
+      ${fl.length ? `<div class="tbl-wrap"><table class="df-t"><thead><tr><th class="l">Player</th><th class="l">Pos</th><th>Chances</th><th>Outs</th><th>Expected</th><th>OAE</th><th>Margin</th><th title="Average distance from where he stood to the ball (sideways for grounders)">Avg ft to ball</th></tr></thead>
+        <tbody>${fl.map(o => `<tr><td class="l">${pn(o)}</td><td class="l">${o.pos}</td><td>${o.n}</td><td>${o.outs}</td><td>${o.xouts.toFixed(1)}</td>${oaeCell(o)}<td>${o.dist}</td></tr>`).join('')}</tbody></table></div>
+        <p class="muted small" style="margin:8px 0 0">Each ball in play goes to the fielder responsible for it: grounders to the infielder closest to the ball's path, balls in the air to the fielder closest to where they land. Tiny samples: a single play moves these a lot.</p>`
+      : `<p class="muted" style="margin:0">Add TrackMan player-positioning exports (files with "playerpositioning" in the name) to the data folder to see this by player.</p>`}</section>
+    ${(a.positioning || []).length ? `<section class="panel df-adv"><div class="panel-h"><h2>Where they played</h2><span class="note">Average spot at the pitch${shiftN ? ` · infield shift on ${Math.round(100 * shifted / shiftN)}% of pitches (${shifted} of ${shiftN})` : ''}</span></div>
+      <div class="df-pos-wrap">${fieldSvg(a.positioning)}<div class="tbl-wrap"><table class="df-t"><thead><tr><th class="l">Player</th><th class="l">Pos</th><th>Pitches</th><th>Depth (ft)</th></tr></thead>
+      <tbody>${[...a.positioning].sort((x, y) => POS_ORDER.indexOf(x.pos) - POS_ORDER.indexOf(y.pos) || y.n - x.n).map(o => `<tr><td class="l">${pn(o)}</td><td class="l">${o.pos}</td><td>${o.n}</td><td>${o.depth}</td></tr>`).join('')}</tbody></table></div></div></section>` : ''}`;
+}
+const POS_ORDER = ['1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF'];
+async function pageDefense() {
+  setNav('defense');
+  const ss = defSeasons(), ui = S.ui.def || (S.ui.def = {});
+  if (!ss.length) { app.innerHTML = `<div class="phead"><div><span class="eyebrow">Boston College</span><h1>Defense</h1></div></div><p class="empty">No defensive chart uploaded yet. Put the staff's defensive chart (CSV or Excel) in the data folder and it shows here.</p>`; return; }
+  const sid = ss.includes(ui.season) ? ui.season : ss.includes(S.season) ? S.season : ss[ss.length - 1], dc = S.meta.defense?.[sid];
+  const seasonCtl = ss.length > 1 ? segmented('df-season', ss.map(s => [s, seasonLabel(s)]), sid, v => { ui.season = v; route(); }) : `<span class="muted">${esc(seasonLabel(sid))}</span>`;
+  if (!dc) { app.innerHTML = `<div class="phead"><div><span class="eyebrow">Boston College</span><h1>Defense</h1></div><div class="controls">${seasonCtl}</div></div>
+    <p class="muted">No defensive chart for ${esc(seasonLabel(sid))}.</p>${advancedDefense(sid)}`; return; }
+  const gsum = k => dc.groups.filter(g => (k === 'pap') === /pap|pitch/i.test(g.name)).reduce((a, g) => a + (g.total.total || 0), 0);
+  const pos = dc.summary.pos ?? gsum('pos'), pap = dc.summary.pap ?? gsum('pap'), team = dc.summary.team ?? pos + pap;
+  // one line per player across groups (a player can be in the infield and outfield charts)
+  const by = new Map();
+  for (const g of dc.groups) for (const r of g.rows) {
+    const id = r.k || r.label, o = by.get(id) || { k: r.k, label: r.label, rp: 0, e: 0, mp: 0, b2b: 0, total: 0, groups: [] };
+    for (const [k] of DEF_KEYS) o[k] += r[k] || 0; o.groups.push(g.name.replace(/ tracker/i, '')); by.set(id, o);
+  }
+  const all = [...by.values()].filter(o => o.rp || o.e || o.mp || o.b2b);
+  const top = [...all].sort((a, b) => b.total - a.total).slice(0, 5), bottom = [...all].sort((a, b) => a.total - b.total).filter(o => o.total < 0).slice(0, 5);
+  const pname2 = o => { const i = o.k != null ? S.pidx.get(o.k) : null; return i != null ? `<a href="#player-${esc(o.k)}">${esc(niceName(S.players[i].n))}</a>` : esc(o.label); };
+  const list = (arr, title) => `<div class="df-list"><h3>${title}</h3>${arr.length ? arr.map(o => `<div class="df-li"><span>${pname2(o)} <span class="muted small">${esc(o.groups.join(', '))}</span></span><b class="${defCls(o.total)}">${defFmt(o.total)}</b></div>`).join('') : '<p class="muted small">None</p>'}</div>`;
+  app.innerHTML = `<div class="phead"><div><span class="eyebrow">Boston College · defensive chart</span><h1>Defense</h1></div>
+      <div class="controls">${seasonCtl}</div></div>
+    <div class="df-sum">${[[team, 'Team defense'], [pos, 'Position players'], [pap, 'Pitchers (PAP)']].map(([v, l], n) => `<div class="df-tile${n ? '' : ' main'}"><b class="${defCls(v)}">${defFmt(v)}</b><span>${l}</span></div>`).join('')}</div>
+    <p class="muted small" style="margin:-4px 0 14px">Total = RPs − Es − MPs − B2Bs. From the staff's defensive chart (${esc(dc.file || '')}).</p>
+    <div class="df-lists">${list(top, 'Top of the chart')}${list(bottom, 'Bottom of the chart')}</div>
+    <div class="df-grid">${dc.groups.map((g, n) => defTable(g, 'df-g' + n)).join('')}</div>
+    ${advancedDefense(sid)}`;
+}
+// player page: his lines on the defensive chart (any season that has one)
+function defensePanel(p) {
+  const lines = [];
+  for (const sid of defSeasons()) { const dc = S.meta.defense?.[sid]; if (!dc) continue; for (const g of dc.groups) for (const r of g.rows) if (r.k === p.k && (r.rp || r.e || r.mp || r.b2b)) lines.push({ season: dc.label, group: g.name, ...r }); }
+  const fl = defSeasons().flatMap(sid => (S.meta.defense_adv?.[sid]?.fielders || []).filter(f => f.k === p.k).map(f => ({ season: seasonLabel(sid), ...f })));
+  if (!lines.length && !fl.length) return '';
+  const adv = fl.length ? `<h3 style="margin:14px 0 6px">Outs Above Expected <span class="muted small">games with player-positioning files</span></h3><div class="tbl-wrap"><table class="df-t"><thead><tr><th class="l">Season</th><th class="l">Pos</th><th>Chances</th><th>Outs</th><th>Expected</th><th>OAE</th><th>Margin</th><th>Avg ft to ball</th></tr></thead>
+    <tbody>${fl.map(o => `<tr><td class="l">${esc(o.season)}</td><td class="l">${o.pos}</td><td>${o.n}</td><td>${o.outs}</td><td>${o.xouts.toFixed(1)}</td>${oaeCell(o)}<td>${o.dist}</td></tr>`).join('')}</tbody></table></div>` : '';
+  if (!lines.length) return `<section class="panel df-me"><div class="panel-h"><h2>Defense</h2><span class="note"><a href="#defense">Defense tab ›</a></span></div>${adv}</section>`;
+  return `<section class="panel df-me"><div class="panel-h"><h2>Defensive chart</h2><span class="note"><a href="#defense">Full chart ›</a></span></div>
+    <div class="tbl-wrap"><table class="df-t"><thead><tr><th class="l">Season</th><th class="l">Chart</th>${DEF_KEYS.map(([, l]) => `<th>${l}</th>`).join('')}</tr></thead>
+    <tbody>${lines.map(r => `<tr><td class="l">${esc(r.season)}</td><td class="l">${esc(r.group)}</td>${DEF_KEYS.map(([k]) => k === 'total' ? `<td class="df-tot ${defCls(r.total)}">${defFmt(r.total)}</td>` : `<td>${defNum(r[k])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${adv}</section>`;
+}
+
 async function pagePlayer(key) {
   setNav('');
   const i = S.pidx.get(key);
@@ -2333,7 +2434,7 @@ async function pagePlayer(key) {
     <div class="controls">${both ? segmented('pl-role', [['hit', 'Hitting'], ['pit', 'Pitching']], role, v => { ui.role = v; route(); }) : ''}
       ${seasons.length ? `<label for="pl-season">Season</label>${seasonSelect('pl-season', v => { ui.season = v; route(); }, seasons)}` : ''}</div></div>`;
   const fo = p.bc ? focusPanel(key, p, await loadFocus(key), ui) : '';
-  if (!seasons.length) { app.innerHTML = head + fo + '<p class="empty">No tracked data yet.</p>'; bindFocus(key, p, ui); return; }
+  if (!seasons.length) { app.innerHTML = head + fo + '<p class="empty">No tracked data yet.</p>' + defensePanel(p); bindFocus(key, p, ui); return; }
   const hasNcaa = (S.meta.ncaa?.years || []).length > 0;
   if (hasNcaa && !S.pctPool) S.pctPool = ls.get('pctPool', 'p4');
   const alt = hasNcaa && S.pctPool === 'p4' ? await p4Alt(ui.season, role === 'hit' ? 'hitting' : 'pitching') : null;
@@ -2342,7 +2443,7 @@ async function pagePlayer(key) {
   const lg = p.bc ? lastGamePanel(await lastGameFor(i, role), i, role) : '';
   let gl = '';
   if (p.bc && role === 'hit') { const se = S.seasons[ui.season]; gl = goalsPanel(i, se, stats(se.byH.get(i) || []), await loadGoals(key), ui); }
-  app.innerHTML = head + fo + lg + gl + (role === 'hit' ? hitterBody(i, p, hitS, ui, alt, hasNcaa) : pitcherBody(i, p, pitS, ui, alt, hasNcaa)) + pvHtml;
+  app.innerHTML = head + fo + lg + gl + (role === 'hit' ? hitterBody(i, p, hitS, ui, alt, hasNcaa) : pitcherBody(i, p, pitS, ui, alt, hasNcaa)) + (p.bc ? defensePanel(p) : '') + pvHtml;
   const sel = $('#pl-season'); if (sel) sel.value = ui.season;
   bindPlayer(i, p, role, ui);
   bindFocus(key, p, ui);
@@ -3482,6 +3583,7 @@ async function route() {
     else if (h === 'games') await pageGames();
     else if (h.startsWith('game-')) { const m = h.match(/^game-(.+)-(\d+)$/); if (m) await pageGame(m[1], +m[2]); }
     else if (h.startsWith('player-')) await pagePlayer(h.slice(7));
+    else if (h === 'defense') await pageDefense();
     else if (h.startsWith('pg-')) { const m = h.match(/^pg-(\d{4}-(?:spring|fall))-(\d+)-(hit|pit)-(.+)$/); if (m) await pagePlayerGame(m[1], +m[2], m[3], m[4]); }
     else if (h === 'search') await pageSearch();
     else if (h === 'scout') await pageScout();
