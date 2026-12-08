@@ -1288,14 +1288,17 @@ function coachHitting(se) {
 // Home: 6 pillars of BC offense leaderboard (same ranking rules as the weekly Top-5 graphic)
 //  - tied values share a rank (1, 1, 3); at 100% more chances ranks higher (3/3 > 2/2 > 1/1)
 //  - top 5 plus everyone tied with 5th; every rank-1 row is highlighted; TEAM = roster-wide totals
+// Left off the Home page leaders (staff request); they still count in team totals and keep their own pages
+const HOME_HIDE = new Set(['malaret', 'haug', 'mccarthy']);
+const homeShown = i => { const p = S.players[i]; return !(p?.bc && HOME_HIDE.has(String(p.n).split(',')[0].trim().toLowerCase())); };
 function pillarBoards(se) {
-  const T = seasonHitters(se), ex = S.meta.execution?.[se.id], MINW = Math.max(T.q, 15);
+  const T0 = seasonHitters(se), T = { ...T0, rows: T0.rows.filter(o => homeShown(o.i)) }, ex = S.meta.execution?.[se.id], MINW = Math.max(T.q, 15);
   const pct = v => Math.round(v * 100) + '%', fr = (a, b) => `${F.int(a)}/${F.int(b)}`;
   const sgn = v => (v > 0 ? '+' + v : v < 0 ? '−' + Math.abs(v) : '0');
   // execution chart, summed per player (a number can appear on two rows)
   const exBy = k => { const m = new Map(); let A = 0, B = 0;
     for (const r of ex?.rows || []) { const v = r.vals?.[k]; if (!v || !v[1]) continue; A += v[0]; B += v[1];
-      const i = r.k != null ? S.pidx.get(r.k) : undefined; if (i == null) continue;
+      const i = r.k != null ? S.pidx.get(r.k) : undefined; if (i == null || !homeShown(i)) continue;
       const o = m.get(i) || [0, 0]; o[0] += v[0]; o[1] += v[1]; m.set(i, o); }
     return { list: [...m].filter(([, o]) => o[0] >= 1).map(([i, o]) => ({ i, v: o[0] / o[1], n: o[1], sub: fr(o[0], o[1]) })), team: B ? { v: pct(A / B), sub: fr(A, B) } : null };
   };
@@ -1336,8 +1339,8 @@ async function pageHome() {
   const th = stats(bcHitRows);
   const top = (list, k, n, dir = -1, fmt) => [...list].filter(o => o[k] != null).sort((a, b) => dir < 0 ? b[k] - a[k] : a[k] - b[k]).slice(0, n)
     .map((o, i) => `<li><span class="rk">${i + 1}</span><span class="nm">${plink(o.i)}</span><span class="vl">${fmt(o[k])}</span></li>`).join('') || '<li class="muted">No qualifiers yet</li>';
-  const qh = H.rows.filter(o => o.q);
-  const hardest = bcHitRows.filter(r => r.c === 'X' && r.ev != null).sort((a, b) => b.ev - a.ev).slice(0, 10)
+  const qh = H.rows.filter(o => o.q && homeShown(o.i));
+  const hardest = bcHitRows.filter(r => r.c === 'X' && r.ev != null && homeShown(r.h)).sort((a, b) => b.ev - a.ev).slice(0, 10)
     .map(r => ({ i: r.h, name: pname(r.h), ev: r.ev, la: r.la, dist: r.dist, r: r.r, d: r.d, g: r.g, pit: r.p }));
   const recent = [...se.games].map((g, gi) => ({ ...g, gi })).reverse().slice(0, 6);
   app.innerHTML = `
