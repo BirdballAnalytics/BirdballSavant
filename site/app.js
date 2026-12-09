@@ -2394,16 +2394,52 @@ function advancedDefense(sid) {
       <div class="tbl-wrap"><table class="df-t"><thead><tr><th class="l">Area of the field</th><th>Balls</th><th>Outs</th><th>Expected</th><th>OAE</th><th>Margin</th></tr></thead>
         <tbody>${areas.map(o => `<tr><td class="l">${esc(o.area)}</td><td>${o.n}</td><td>${o.outs}</td><td>${o.xouts.toFixed(1)}</td>${oaeCell(o)}</tr>`).join('')}</tbody></table></div>
       <p class="muted small" style="margin:8px 0 0">Grey = inside the margin of error or under 15 balls (could be chance). Colored = outside it.</p></section>
-    <section class="panel df-adv"><div class="panel-h"><h2>By fielder</h2><span class="note">${cov.games ? `From ${cov.games} of ${cov.games_all} games (${cov.bip} of ${cov.bip_all} balls in play) with player-positioning files` : 'Needs player-positioning files'}</span></div>
+    ${a.fielding ? fieldingSection(a.fielding, cov, pn) : `<section class="panel df-adv"><div class="panel-h"><h2>By fielder</h2><span class="note">${cov.games ? `From ${cov.games} of ${cov.games_all} games (${cov.bip} of ${cov.bip_all} balls in play) with player-positioning files` : 'Needs player-positioning files'}</span></div>
       ${fl.length ? `<div class="tbl-wrap"><table class="df-t"><thead><tr><th class="l">Player</th><th class="l">Pos</th><th>Chances</th><th>Outs</th><th>Expected</th><th>OAE</th><th>Margin</th><th title="Average distance from where he stood to the ball (sideways for grounders)">Avg ft to ball</th></tr></thead>
         <tbody>${fl.map(o => `<tr><td class="l">${pn(o)}</td><td class="l">${o.pos}</td><td>${o.n}</td><td>${o.outs}</td><td>${o.xouts.toFixed(1)}</td>${oaeCell(o)}<td>${o.dist}</td></tr>`).join('')}</tbody></table></div>
         <p class="muted small" style="margin:8px 0 0">Each ball in play goes to the fielder responsible for it: grounders to the infielder closest to the ball's path, balls in the air to the fielder closest to where they land. Tiny samples: a single play moves these a lot.</p>`
-      : `<p class="muted" style="margin:0">Add TrackMan player-positioning exports (files with "playerpositioning" in the name) to the data folder to see this by player.</p>`}</section>
+      : `<p class="muted" style="margin:0">Add TrackMan player-positioning exports (files with "playerpositioning" in the name) to the data folder to see this by player.</p>`}</section>`}
     ${(a.positioning || []).length ? `<section class="panel df-adv"><div class="panel-h"><h2>Where they played</h2><span class="note">Average spot at the pitch${shiftN ? ` · infield shift on ${Math.round(100 * shifted / shiftN)}% of pitches (${shifted} of ${shiftN})` : ''}</span></div>
       <div class="df-pos-wrap">${fieldSvg(a.positioning)}<div class="tbl-wrap"><table class="df-t"><thead><tr><th class="l">Player</th><th class="l">Pos</th><th>Pitches</th><th>Depth (ft)</th></tr></thead>
       <tbody>${[...a.positioning].sort((x, y) => POS_ORDER.indexOf(x.pos) - POS_ORDER.indexOf(y.pos) || y.n - x.n).map(o => `<tr><td class="l">${pn(o)}</td><td class="l">${o.pos}</td><td>${o.n}</td><td>${o.depth}</td></tr>`).join('')}</tbody></table></div></div></section>` : ''}`;
 }
 const POS_ORDER = ['1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF'];
+/* ---------- Fielder OAA (outfield, MLB catch probability) and DRS (infield, Plus/Minus) — scripts/fielding.py ---------- */
+const fClear = (n, v, moe) => n >= 15 && Math.abs(v) >= moe;
+const fCell = (n, v, moe, d = 1) => `<td class="df-tot ${fClear(n, v, moe) ? defCls(v) : 'df-zero'}" title="${fClear(n, v, moe) ? 'Outside the margin of error' : n < 15 ? 'Too few chances to tell (under 15)' : 'Inside the margin of error: could be chance'}">${sgnF(v, d)}</td><td class="muted">±${moe.toFixed(1)}</td>`;
+const fRuns = (v, clear) => `<td class="${clear ? defCls(v) : 'df-zero'}">${sgnF(v)}</td>`;
+const ofHead = name => `<thead><tr>${name ? '<th class="l">Player</th>' : '<th class="l">Season</th>'}<th class="l">Pos</th><th title="Balls in the air he was closest to">Chances</th><th>Catches</th><th title="Catches an average fielder makes on the same chances">Expected</th><th title="Outs Above Average">OAA</th><th>Margin</th><th title="Runs prevented: OAA × run value of a catch vs a hit">Runs</th><th title="OAA on balls he had to go back on">Going back</th><th title="OAA on balls he had to come in on">Coming in</th></tr></thead>`;
+const ofRow = (o, first) => `<tr><td class="l">${first}</td><td class="l">${o.pos}</td><td>${o.n}</td><td>${o.catches}</td><td>${o.xcatches.toFixed(1)}</td>${fCell(o.n, o.oaa, o.moe)}${fRuns(o.runs, fClear(o.n, o.oaa, o.moe))}<td>${sgnF(o.back)}</td><td>${sgnF(o.in)}</td></tr>`;
+const ifHead = name => `<thead><tr>${name ? '<th class="l">Player</th>' : '<th class="l">Season</th>'}<th class="l">Pos</th><th title="Ground balls whose path was closest to him">Chances</th><th>Outs</th><th title="Outs an average infielder makes from the same spot on the same balls">Expected</th><th title="Plus/Minus: outs above expected">+/−</th><th>Margin</th><th title="Range runs saved: +/− × run value of an out vs a hit on a ground ball">DRS</th><th title="Runs from where he was positioned vs a standard spot (a coaching number)">Positioning</th></tr></thead>`;
+const ifRow = (o, first) => `<tr><td class="l">${first}</td><td class="l">${o.pos}</td><td>${o.n}</td><td>${o.outs}</td><td>${o.xouts.toFixed(1)}</td>${fCell(o.n, o.pm, o.moe)}${fRuns(o.drs, fClear(o.n, o.pm, o.moe))}<td>${sgnF(o.posRuns)}</td></tr>`;
+function fieldingSection(f, cov, pn) {
+  const t = f.team, m = f.model;
+  return `<section class="panel df-adv"><div class="panel-h"><h2>Fielders</h2><span class="note">From ${t.games} game${t.games === 1 ? '' : 's'} with TrackMan player-positioning files${cov.games_all ? ` (of ${cov.games_all})` : ''}: where every fielder stood at the pitch</span></div>
+      <div class="df-sum" style="grid-template-columns:repeat(3,1fr)">
+        <div class="df-tile main"><b class="${fClear(t.ofN, t.oaa, t.oaaMoe) ? defCls(t.oaa) : 'df-zero'}">${sgnF(t.oaa)}</b><span>Outfield OAA · ${t.ofN} chances · ±${t.oaaMoe.toFixed(1)}</span></div>
+        <div class="df-tile"><b class="${fClear(t.ifN, t.pm, t.pmMoe) ? defCls(t.drs) : 'df-zero'}">${sgnF(t.drs)}</b><span>Infield DRS (runs) · ${t.ifN} ground balls</span></div>
+        <div class="df-tile"><b class="${t.posRuns > 0 ? 'df-pos' : t.posRuns < 0 ? 'df-neg' : 'df-zero'}">${sgnF(t.posRuns)}</b><span>Positioning runs (alignment vs standard)</span></div></div>
+      <h3 style="margin:16px 0 6px">Outfield · Outs Above Average <span class="muted small">MLB Statcast method</span></h3>
+      ${f.of.length ? `<div class="tbl-wrap"><table class="df-t">${ofHead(true)}<tbody>${f.of.map(o => ofRow(o, pn(o))).join('')}</tbody></table></div>` : '<p class="muted">No outfield chances yet.</p>'}
+      <div class="df-stars">${f.stars.map(s => `<div><b>${'★'.repeat(s.stars)}</b><span>${s.caught}/${s.n}</span><small>${['', '91–95%', '76–90%', '51–75%', '26–50%', '0–25%'][s.stars]} catch prob.</small></div>`).join('')}</div>
+      <h3 style="margin:16px 0 6px">Infield · Defensive Runs Saved <span class="muted small">Plus/Minus method (range)</span></h3>
+      ${f.inf.length ? `<div class="tbl-wrap"><table class="df-t">${ifHead(true)}<tbody>${f.inf.map(o => ifRow(o, pn(o))).join('')}</tbody></table></div>` : '<p class="muted">No infield chances yet.</p>'}
+      <p class="muted small" style="margin:8px 0 0"><b>Outfield:</b> catch probability comes from how far he was from where the ball came down, how long it hung in the air and whether he had to go back or come in (catch probability model AUC ${m.air.aucPos ?? m.air.auc}). OAA = catches − catch probability; runs = OAA × ${m.rvAir.toFixed(2)}.
+        <b>Infield:</b> out probability comes from exit velo, launch angle, how far the ball's path was from his starting spot, how deep he was and the throw to first (AUC ${m.gb.aucPos ?? m.gb.auc}). +/− = outs − expected; DRS = +/− × ${m.rvGb.toFixed(2)} runs. Positioning = expected outs from the actual alignment vs a standard one. Errors count as plays not made; double plays and bunts are not included.
+        Grey = inside the margin of error or under 15 chances. Stars = MLB catch-probability groups (team: catches/chances).</p></section>`;
+}
+function fieldingPlayer(p) {
+  const rows = Object.entries(S.meta.defense_adv || {}).flatMap(([sid, a]) => ['of', 'inf'].flatMap(t => (a.fielding?.[t] || []).filter(o => o.k === p.k).map(o => ({ ...o, t, sid, season: seasonLabel(sid) }))));
+  if (!rows.length) return '';
+  const of = rows.filter(o => o.t === 'of'), inf = rows.filter(o => o.t === 'inf');
+  const pct = v => Math.round(v * 100) + '%';
+  const plays = of.flatMap(o => o.plays.map(x => ({ ...x, pos: o.pos }))).concat(inf.flatMap(o => o.plays.map(x => ({ ...x, pos: o.pos, gb: true })))).sort((a, b) => a.p - b.p);
+  return `${of.length ? `<h3 style="margin:14px 0 6px">Outs Above Average <span class="muted small">outfield · MLB method</span></h3><div class="tbl-wrap"><table class="df-t">${ofHead(false)}<tbody>${of.map(o => ofRow(o, esc(o.season))).join('')}</tbody></table></div>` : ''}
+    ${inf.length ? `<h3 style="margin:14px 0 6px">Defensive Runs Saved <span class="muted small">infield · Plus/Minus method</span></h3><div class="tbl-wrap"><table class="df-t">${ifHead(false)}<tbody>${inf.map(o => ifRow(o, esc(o.season))).join('')}</tbody></table></div>` : ''}
+    <details class="fo-past" style="margin-top:10px"><summary>His chances, hardest first (${plays.length})</summary><div class="tbl-wrap"><table class="df-t"><thead><tr><th class="l">Date</th><th class="l">Pos</th><th class="l">Result</th><th title="Chance an average fielder makes the play">Out prob.</th><th class="l">Play</th></tr></thead>
+      <tbody>${plays.map(x => `<tr><td class="l">${esc(fmtDate(x.d))}</td><td class="l">${x.pos}</td><td class="l">${resBadge(x.res)}</td><td>${pct(x.p)}</td><td class="l muted">${x.gb ? `${x.ev} mph grounder, ${x.ft} ft from his spot to the ball's path` : `${x.ft} ft to the ball, ${x.t}s hang time, ${x.dir === 'back' ? 'going back' : x.dir === 'in' ? 'coming in' : 'to the side'}`}</td></tr>`).join('')}</tbody></table></div></details>`;
+}
+
 /* ---------- Catching (scripts/catching.py): framing + throwing ---------- */
 const saeClear = o => o.n >= 100 && o.sae != null && Math.abs(o.sae) >= o.moe;
 const sgnF = (v, d = 1) => v == null ? '—' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(d);
@@ -2490,8 +2526,9 @@ function chartDefensePanel(p) {
   const lines = [];
   for (const sid of defSeasons()) { const dc = S.meta.defense?.[sid]; if (!dc) continue; for (const g of dc.groups) for (const r of g.rows) if (r.k === p.k && (r.rp || r.e || r.mp || r.b2b)) lines.push({ season: dc.label, group: g.name, ...r }); }
   const fl = defSeasons().flatMap(sid => (S.meta.defense_adv?.[sid]?.fielders || []).filter(f => f.k === p.k).map(f => ({ season: seasonLabel(sid), ...f })));
-  if (!lines.length && !fl.length) return '';
-  const adv = fl.length ? `<h3 style="margin:14px 0 6px">Outs Above Expected <span class="muted small">games with player-positioning files</span></h3><div class="tbl-wrap"><table class="df-t"><thead><tr><th class="l">Season</th><th class="l">Pos</th><th>Chances</th><th>Outs</th><th>Expected</th><th>OAE</th><th>Margin</th><th>Avg ft to ball</th></tr></thead>
+  if (!lines.length && !fl.length && !Object.values(S.meta.defense_adv || {}).some(a => ['of', 'inf'].some(t => (a.fielding?.[t] || []).some(o => o.k === p.k)))) return '';
+  const fp = fieldingPlayer(p);
+  const adv = fp ? fp : fl.length ? `<h3 style="margin:14px 0 6px">Outs Above Expected <span class="muted small">games with player-positioning files</span></h3><div class="tbl-wrap"><table class="df-t"><thead><tr><th class="l">Season</th><th class="l">Pos</th><th>Chances</th><th>Outs</th><th>Expected</th><th>OAE</th><th>Margin</th><th>Avg ft to ball</th></tr></thead>
     <tbody>${fl.map(o => `<tr><td class="l">${esc(o.season)}</td><td class="l">${o.pos}</td><td>${o.n}</td><td>${o.outs}</td><td>${o.xouts.toFixed(1)}</td>${oaeCell(o)}<td>${o.dist}</td></tr>`).join('')}</tbody></table></div>` : '';
   if (!lines.length) return `<section class="panel df-me"><div class="panel-h"><h2>Defense</h2><span class="note"><a href="#defense">Defense tab ›</a></span></div>${adv}</section>`;
   return `<section class="panel df-me"><div class="panel-h"><h2>Defensive chart</h2><span class="note"><a href="#defense">Full chart ›</a></span></div>
@@ -3512,6 +3549,17 @@ function pageGlossary() {
       ['BFH', 'Bunt for a hit.'],
       ['SQZ', 'Squeeze bunt.'],
       ['HBP', 'Hit-by-pitch.'],
+    ]],
+    ['Fielding', [
+      ['Defensive chart', 'The staff\'s own defensive chart: RPs, Es, MPs and B2Bs for each player; Total = RPs − Es − MPs − B2Bs.'],
+      ['OAE (Outs Above Expected)', 'Team and area-of-the-field number on the Defense tab: outs made minus how often the same balls in play (exit velo, launch angle, direction, distance, hang time) become outs. Works for every TrackMan game; home runs and bunts left out.'],
+      ['Player positioning', 'TrackMan\'s player-positioning export: where every fielder stood when each pitch was thrown. Needed for OAA and DRS by player; drop each game\'s file in the data folder.'],
+      ['Catch probability', 'For every ball in the air: the chance an average outfielder catches it, from how far he had to go from his starting spot to where it came down, how long it hung in the air, and whether he had to go back or come in, the same ingredients as MLB Statcast\'s catch probability.'],
+      ['OAA (Outs Above Average)', 'Outfield, MLB Statcast method: catches minus catch probability, added up over every ball he was closest to. +1 = one more catch than an average outfielder. Runs = OAA × the run value of a catch vs a hit. Going back / Coming in split OAA by the direction he had to move.'],
+      ['Catch-probability stars', 'MLB\'s difficulty groups: 5 stars = 0–25% catch probability, 4 stars 26–50%, 3 stars 51–75%, 2 stars 76–90%, 1 star 91–95%.'],
+      ['+/− (Plus/Minus)', 'Infield, Sports Info Solutions method (the range part of DRS): for every ground ball, the chance an average infielder makes the out from where he was standing, from exit velo, launch angle, how far the ball\'s path was from him, how deep he was and the throw to first. +/− = outs made minus that chance, added up. Errors count as plays not made.'],
+      ['DRS (Defensive Runs Saved)', 'Plus/Minus turned into runs: +/− × the run value of an out vs a hit on a ground ball. Double plays, bunts and good-play / misplay tags in full DRS aren\'t included (TrackMan doesn\'t record them).'],
+      ['Positioning runs', 'Runs from where the infielders were positioned compared with a standard spot for each position on the same balls: a coaching / alignment number, kept separate from the player\'s own range as DRS does.'],
     ]],
     ['Catching', [
       ['Framing', 'How many extra strikes a catcher gets. Every taken pitch called a ball or a strike gets the chance it is called a strike, from where it crossed the plate, batter side, pitcher hand and the count, learned from every called pitch in this site\'s data and set to each season\'s strike zone (fall intrasquads have their own umpires, so fall catchers are compared with the other catchers that fall).'],

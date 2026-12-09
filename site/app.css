@@ -598,3 +598,11 @@ table.df-t td.df-tot { font-weight: 800; }
 .new-banner .nb-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #e5484d; }
 .btn.push-on { border-color: var(--gold); }
 .push-box { margin: -6px 0 14px; padding: 10px 12px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--line); font-size: .9rem; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+
+/* ---------- Fielders: OAA / DRS ---------- */
+.df-stars { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin: 10px 0 4px; }
+.df-stars > div { background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 1px; }
+.df-stars b { color: var(--gold); font-size: .95rem; letter-spacing: 1px; }
+.df-stars span { font-family: var(--f-display); font-size: 1.4rem; font-weight: 700; line-height: 1.1; }
+.df-stars small { color: var(--muted); font-size: .7rem; }
+@media (max-width: 600px) { .df-stars { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
