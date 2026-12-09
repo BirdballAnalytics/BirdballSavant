@@ -27,6 +27,7 @@ import video  # noqa: E402  (AWRE / TruMedia clip matching)
 import pitchgrades
 import defense  # noqa: E402  (expected outs, Outs Above Expected, player positioning)
 import catching  # noqa: E402  (catcher framing and throwing)
+import gamelogs  # noqa: E402  (outside game logs, e.g. a transfer's TruMedia stats from his old school)
 import runvalue  # noqa: E402  (pitch run values + swing-decision model)
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -139,6 +140,8 @@ def read_file(path: Path):
     df.columns = [str(c).strip() for c in df.columns]
     if defense.looks_like_positioning(df):
         return "positioning", df
+    if gamelogs.looks_like_gamelog(df):
+        return "gamelog", df
     if "PitchCall" in df.columns and "Pitcher" in df.columns:
         df = df.reindex(columns=USECOLS + [c for c in df.columns if c not in USECOLS])
         df = df[USECOLS].copy()
@@ -165,6 +168,7 @@ def load_all() -> tuple[pd.DataFrame, list[tuple[Path, pd.DataFrame]], list[dict
     frames, results, manifest, executions = [], [], [], []
     defenses.clear()
     positionings.clear()
+    gamelog_frames.clear()
     for p in files:
         t = time.time()
         kind, df = read_file(p)
@@ -183,6 +187,10 @@ def load_all() -> tuple[pd.DataFrame, list[tuple[Path, pd.DataFrame]], list[dict
                 manifest.append({"file": p.name, "rows": len(ex["rows"]), "kind": "Execution chart", "status": "ok",
                                  "updated": ex["updated"]})
                 log(f"  {p.name}: execution chart, {len(ex['rows'])} hitters, updated {ex['updated']}")
+            continue
+        if kind == "gamelog":
+            gamelog_frames.append(df)
+            manifest.append({"file": p.name, "rows": int(len(df)), "kind": "Outside game log (TruMedia)", "status": "ok"})
             continue
         if kind == "positioning":
             positionings.append(df)
@@ -337,6 +345,7 @@ def parse_execution(path: Path):
 DEF_COLS = ["RPs", "Es", "MPs", "B2Bs", "Total"]
 defenses: list[dict] = []          # filled by load_all()
 positionings: list = []            # TrackMan player-positioning files, filled by load_all()
+gamelog_frames: list = []          # TruMedia per-game player exports (outside stats), filled by load_all()
 
 
 def looks_like_defense(df):
@@ -1157,6 +1166,10 @@ def build():
                 log(f"  roster: {rp['name']} has no data yet; added an empty profile")
         by_num[rp["num"]] = {"name": rp["name"], "k": p["k"] if p else None}
 
+    # outside game logs (e.g. a transfer's previous school), shown on his profile only
+    keys_out = {p["k"] for p in players_out if p.get("bc")}
+    ext_logs = gamelogs.build(gamelog_frames, lambda n: (lambda k: k if k in keys_out and not is_removed(n) else None)(pkey(n, BC_CANON)), log) if gamelog_frames else {}
+
     defense_chart = {}
     for dc in defenses:
         match_defense(dc, bc_players)
@@ -1304,7 +1317,7 @@ def build():
     meta = {
         "built": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "seasons": seasons_meta, "files": manifest, "teams": teams,
-        "bc": BC_CANON, "players": players_out, "execution": execution, "defense": defense_chart, "defense_adv": defense_adv, "catching": catching_stats, "corrections": corr_report, "bats": bats_report,
+        "bc": BC_CANON, "players": players_out, "execution": execution, "defense": defense_chart, "defense_adv": defense_adv, "catching": catching_stats, "ext": ext_logs, "corrections": corr_report, "bats": bats_report,
         "ncaa": ncaa_index(),
         "runvalue": rv_report,
         "grades": grades_report,
