@@ -1096,8 +1096,9 @@ async function pageProfile() {
   const latest = await latestGameOf(i);
   app.insertAdjacentHTML('afterbegin', `<div class="me-bar"><span class="me-tag">★ My profile</span>
     ${latest ? `<a class="btn" href="${esc(latest.href)}">Latest game: ${esc(latest.label)} ›</a>` : ''}
-    <button type="button" class="btn" id="me-change">Change</button></div>`);
+    ${await pushButton(me)}<button type="button" class="btn" id="me-change">Change</button></div>`);
   $('#me-change').onclick = () => { S.ui.pickProfile = true; route(); };
+  bindPush(me);
 }
 function profilePicker(cur) {
   setNav('');
@@ -1115,10 +1116,10 @@ function profilePicker(cur) {
     <div class="me-list" id="me-list">${list.map(card).join('') || '<p class="empty">No BC players yet.</p>'}</div>
     ${cur ? `<div class="me-actions"><button type="button" class="btn" id="me-cancel">Keep current profile</button><button type="button" class="btn" id="me-clear">Remove my profile</button></div>` : ''}`;
   $('#me-q').oninput = e => { const q = e.target.value.trim().toLowerCase(); $$('#me-list .me-pick').forEach(b => b.hidden = q && !b.dataset.s.includes(q)); };
-  $$('.me-pick').forEach(b => b.onclick = () => { ls.set('me', b.dataset.k); S.ui.pickProfile = false; route(); window.scrollTo(0, 0); });
+  $$('.me-pick').forEach(b => b.onclick = () => { ls.set('me', b.dataset.k); S.ui.pickProfile = false; checkNew().finally(() => { route(); window.scrollTo(0, 0); }); });
   if (cur) {
     $('#me-cancel').onclick = () => { S.ui.pickProfile = false; route(); };
-    $('#me-clear').onclick = () => { try { localStorage.removeItem('bbs:me'); } catch { /* */ } S.ui.pickProfile = false; route(); };
+    $('#me-clear').onclick = () => { try { localStorage.removeItem('bbs:me'); } catch { /* */ } S.ui.pickProfile = false; checkNew(); route(); };
   }
 }
 
@@ -1130,6 +1131,108 @@ const COACHES = [
   { id: 'housinger', name: 'Jack Housinger', kind: 'hit' }, { id: 'jaksa', name: 'Nick Jaksa', kind: 'hit' },
 ];
 const coachOf = me => COACHES.find(c => me === 'coach:' + c.id) || null;
+/* ---------- New coach posts for the player on this phone: Profile-tab badge + banner, and push notifications ----------
+   The player picked on the Profile tab is "me". When the site opens (or comes back to the screen) it checks Supabase for
+   a development focus or goals posted on his profile since he last looked; his Profile tab gets a red dot and his page a
+   banner until he opens it. Push: the player turns on notifications on his profile; the phone's push subscription is
+   saved in Supabase (push_subs, through push_subscribe), and the notify-note Edge Function sends a notification when a
+   coach saves a note for him (see scripts/supabase-push.sql and supabase/functions/notify-note). */
+const NOTE_KIND = { focus: 'development focus', goals: 'goals' };
+const myPlayerKey = () => { const me = ls.get('me', null); return me && !coachOf(me) && S.pidx.has(me) ? me : null; };
+const isMine = h => { const k = myPlayerKey(); return !!k && (h === 'profile' && !S.ui.pickProfile || h === 'player-' + k); };
+S.newPosts = [];
+async function checkNew() {
+  const k = myPlayerKey(); S.newPosts = [];
+  if (k && SB.cfg) try {
+    const rows = await sbNotes(`kind=in.(focus,goals)&subject=eq.${encodeURIComponent(k)}&select=kind,by_name,created_at&order=created_at.desc&limit=10`);
+    let seen = ls.get('seen:' + k, null);
+    if (!seen) { seen = rows[0]?.created_at || new Date().toISOString(); ls.set('seen:' + k, seen); }   // first time on this phone: nothing is "new"
+    S.newPosts = rows.filter(r => new Date(r.created_at) > new Date(seen));
+    if (S.newPosts.length) { if (S.focusC) delete S.focusC[k]; if (S.goalsC) delete S.goalsC[k]; }
+  } catch (err) { console.warn('new posts:', err.message); }
+  markNew();
+  return S.newPosts.length;
+}
+function markNew() {
+  const n = S.newPosts.length;
+  $$('#tabbar a[data-tab="profile"], #nav a[data-tab="profile"]').forEach(a => a.classList.toggle('has-new', n > 0));
+  try { if (n && navigator.setAppBadge) navigator.setAppBadge(n).catch(() => {}); else if (!n && navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {}); } catch { /* not supported */ }
+}
+function showNewBanner(h) {
+  if (!isMine(h) || !S.newPosts.length) return;
+  const k = myPlayerKey(), posts = S.newPosts, kinds = [...new Set(posts.map(r => r.kind))];
+  const who = [...new Set(posts.map(r => r.by_name).filter(Boolean))].join(' and ') || 'Your coaches';
+  const when = new Date(posts[0].created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  app.insertAdjacentHTML('afterbegin', `<div class="new-banner"><span class="nb-dot"></span><div><b>New on your profile</b><span>${esc(who)} posted your ${esc(kinds.map(x => NOTE_KIND[x]).join(' and '))} · ${esc(when)}</span></div>
+    <button type="button" class="btn" id="nb-go">Read it</button></div>`);
+  $('#nb-go').onclick = () => { const el = $(kinds.includes('focus') ? '.focus' : '.gl-panel, .goals') || $('.focus'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  ls.set('seen:' + k, posts[0].created_at); S.newPosts = []; markNew();
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible' || !S.meta) return;
+  checkNew().then(n => { if (n && isMine(decodeURIComponent(location.hash.replace(/^#/, '')))) route(); });
+});
+
+// push notifications
+const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const b64uBytes = s => { const b = atob((s + '='.repeat((4 - s.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, c => c.charCodeAt(0)); };
+async function pushSub() { try { const reg = await navigator.serviceWorker.ready; return await reg.pushManager.getSubscription(); } catch { return null; } }
+async function pushState(key) {
+  if (!SB.cfg?.vapid) return 'none';
+  if (!pushSupported()) return isIOS() && !isApp() ? 'ios-install' : 'unsupported';
+  if (Notification.permission === 'denied') return 'blocked';
+  return Notification.permission === 'granted' && (await pushSub()) && ls.get('push:player', null) === key ? 'on' : 'off';
+}
+async function pushOn(key) {
+  const perm = await Notification.requestPermission();   // must be the first thing after the tap (iPhone)
+  if (perm !== 'granted') throw new Error(perm === 'denied' ? 'blocked' : 'Notifications were not allowed.');
+  const reg = await navigator.serviceWorker.ready;
+  const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uBytes(SB.cfg.vapid) });
+  const j = sub.toJSON();
+  await sbRaw('/rest/v1/rpc/push_subscribe', { method: 'POST', body: JSON.stringify({ p_player: key, p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth }) });
+  ls.set('push:player', key);
+}
+async function pushOff() {
+  const sub = await pushSub();
+  if (sub) { try { await sbRaw('/rest/v1/rpc/push_unsubscribe', { method: 'POST', body: JSON.stringify({ p_endpoint: sub.endpoint }) }); } catch { /* already gone */ } await sub.unsubscribe().catch(() => {}); }
+  ls.set('push:player', null);
+}
+const PUSH_HELP = {
+  'ios-install': 'To get notifications on an iPhone, add BirdballSavant to your Home Screen first: tap the Share button in Safari, then "Add to Home Screen". Open it from the new icon and tap this button again.',
+  blocked: 'Notifications are turned off for BirdballSavant on this phone. On an iPhone: Settings › Notifications › BirdballSavant › Allow Notifications. On Android: tap the lock icon next to the address (or long-press the app icon) › Notifications. Then come back and tap this button again.',
+  unsupported: 'This browser can\'t get notifications. On an iPhone, use the Home Screen app (iOS 16.4 or newer); on Android, use Chrome.',
+};
+async function pushButton(key) {
+  const st = await pushState(key);
+  if (st === 'none') return '';
+  // a phone that already gets alerts for another player (profile changed): move them to this player
+  if (st === 'off' && Notification.permission === 'granted' && ls.get('push:player', null) && (await pushSub())) { try { await pushOn(key); return pushButton(key); } catch { /* fall through */ } }
+  return `<button type="button" class="btn${st === 'on' ? ' push-on' : ''}" id="push-btn" data-st="${st}">${st === 'on' ? '🔔 Notifications on' : '🔔 Turn on notifications'}</button>`;
+}
+function bindPush(key) {
+  const b = $('#push-btn'); if (!b) return;
+  const box = () => { let el = $('#push-box'); if (!el) { $('.me-bar').insertAdjacentHTML('afterend', '<div class="push-box" id="push-box"></div>'); el = $('#push-box'); } return el; };
+  b.onclick = async () => {
+    const st = b.dataset.st;
+    if (PUSH_HELP[st]) { box().innerHTML = esc(PUSH_HELP[st]); return; }
+    if (st === 'on') {
+      box().innerHTML = `You'll get a notification when a coach posts your development focus or goals. <button type="button" class="btn" id="push-off">Turn off</button>`;
+      $('#push-off').onclick = async () => { await pushOff(); box().textContent = 'Notifications are off on this phone.'; b.dataset.st = 'off'; b.textContent = '🔔 Turn on notifications'; b.classList.remove('push-on'); };
+      return;
+    }
+    b.disabled = true;
+    try {
+      await pushOn(key);
+      b.dataset.st = 'on'; b.textContent = '🔔 Notifications on'; b.classList.add('push-on');
+      box().textContent = "Done. You'll get a notification on this phone when a coach posts your development focus or goals.";
+    } catch (err) {
+      const m = err.message === 'blocked' ? PUSH_HELP.blocked : /Supabase|push_subscribe|function/i.test(err.message) ? 'Notifications aren\'t set up on the server yet. Ask a coach.' : err.message;
+      box().textContent = m;
+    } finally { b.disabled = false; }
+  };
+}
+
 function spark(vals, better = 1) {
   const v = vals.map((x, k) => [k, x]).filter(o => o[1] != null && isFinite(o[1]));
   if (v.length < 2) return '';
@@ -1561,7 +1664,7 @@ async function pageSpray() {
 const SB = { cfg: undefined };
 async function sbCfg() {
   if (SB.cfg !== undefined) return SB.cfg;
-  try { const c = await getJSON('supabase.json'); SB.cfg = c && /^https:\/\//.test(c.url || '') && c.anonKey ? { url: c.url.replace(/\/+$/, ''), key: c.anonKey } : null; } catch { SB.cfg = null; }
+  try { const c = await getJSON('supabase.json'); SB.cfg = c && /^https:\/\//.test(c.url || '') && c.anonKey ? { url: c.url.replace(/\/+$/, ''), key: c.anonKey, vapid: c.vapidPublicKey || null } : null; } catch { SB.cfg = null; }
   return SB.cfg;
 }
 const sbSession = () => ls.get('sb:session', null);
@@ -3585,6 +3688,7 @@ async function route() {
     else if (h === 'profile') await pageProfile();
     else if (h === 'data') pageData();
     else await pageHome();
+    showNewBanner(h); markNew();
   } catch (err) {
     console.error(err);
     app.innerHTML = `<p class="err">Something went wrong loading this page: ${esc(err.message)}</p>`;
@@ -3602,5 +3706,6 @@ window.addEventListener('hashchange', () => { const changedPage = location.hash 
   initTheme();
   initVideo();
   lastHash = location.hash;
+  await Promise.race([checkNew(), new Promise(r => setTimeout(r, 2500))]);   // new coach posts for "me" (badge + banner)
   route();
 })();

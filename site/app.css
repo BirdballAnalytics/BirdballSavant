@@ -586,3 +586,15 @@ table.df-t td.df-tot { font-weight: 800; }
 @media (max-width: 980px) { .pl-board .leaders { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 600px) { .pl-board .leaders { grid-template-columns: minmax(0, 1fr); } }
 .leaders .lcard h3 { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+
+/* ---------- New coach posts: Profile-tab dot, banner, notifications button ---------- */
+#tabbar a[data-tab="profile"], #nav a[data-tab="profile"] { position: relative; }
+#tabbar a.has-new::after { content: ''; position: absolute; top: 6px; left: calc(50% + 7px); width: 10px; height: 10px; border-radius: 50%; background: #e5484d; box-shadow: 0 0 0 2px var(--surface); }
+#nav a.has-new::after { content: ''; position: absolute; top: 3px; right: 3px; width: 9px; height: 9px; border-radius: 50%; background: #e5484d; box-shadow: 0 0 0 2px var(--maroon); }
+.new-banner { display: flex; align-items: center; gap: 12px; margin: 0 0 14px; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--gold); background: var(--surface-2); }
+.new-banner > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.new-banner b { font-family: var(--f-display); text-transform: uppercase; letter-spacing: .03em; }
+.new-banner span { color: var(--muted); font-size: .9rem; }
+.new-banner .nb-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #e5484d; }
+.btn.push-on { border-color: var(--gold); }
+.push-box { margin: -6px 0 14px; padding: 10px 12px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--line); font-size: .9rem; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
