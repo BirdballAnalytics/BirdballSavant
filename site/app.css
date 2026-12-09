@@ -606,3 +606,8 @@ table.df-t td.df-tot { font-weight: 800; }
 .df-stars span { font-family: var(--f-display); font-size: 1.4rem; font-weight: 700; line-height: 1.1; }
 .df-stars small { color: var(--muted); font-size: .7rem; }
 @media (max-width: 600px) { .df-stars { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* ---------- Outside game logs on a player's page ---------- */
+.ext-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+.ext-tiles .tile { padding: 10px 12px; }
+.ext-tiles .tile-v { font-size: 1.35rem; white-space: nowrap; }

@@ -2571,15 +2571,19 @@ async function pagePlayer(key) {
   const ui = S.ui['p:' + key] || (S.ui['p:' + key] = {});
   ui.role = 'hit';
   const role = 'hit', seasons = hitS;
-  if (!ui.season || !seasons.includes(ui.season)) ui.season = seasons.includes(S.season) ? S.season : seasons[seasons.length - 1];
+  const ext = extSeasons(p), opts = [...seasons.map(s => [s, seasonLabel(s)]), ...ext.map(s => [extId(s), extLabel(s)])];
+  if (!ui.season || !opts.some(o => o[0] === ui.season)) ui.season = seasons.includes(S.season) ? S.season : (seasons[seasons.length - 1] || (ext.length ? extId(ext[ext.length - 1]) : undefined));
   const head = `<div class="player-head"><div>
       <span class="eyebrow">${p.bc ? 'Boston College' : esc(teamName(p.t))}</span>
       <h1>${p.num != null ? `<span class="jersey">#${esc(p.num)}</span>` : ''}${esc(niceName(p.n))}</h1>
       <div class="bio">${p.pos ? `<span><b>${esc(p.pos)}</b></span>` : ''}${p.cls ? `<span><b>${esc(p.cls)}</b></span>` : ''}${p.ht ? `<span><b>${esc(p.ht)}, ${esc(p.wt)} lb</b></span>` : ''}${p.home ? `<span>${esc(p.home)}</span>` : ''}${p.b ? `<span>Bats <b>${esc(p.b)}</b></span>` : ''}${p.th ? `<span>Throws <b>${esc(p.th)}</b></span>` : ''}
-        ${hitS.length ? `<span>Seasons <b>${hitS.map(seasonLabel).join(', ')}</b></span>` : '<span>No at-bats tracked yet</span>'}</div>
+        ${opts.length ? `<span>Seasons <b>${opts.map(o => o[1]).join(', ')}</b></span>` : '<span>No at-bats tracked yet</span>'}</div>
     </div>
-    <div class="controls">${seasons.length ? `<label for="pl-season">Season</label>${seasonSelect('pl-season', v => { ui.season = v; route(); }, seasons)}` : ''}</div></div>`;
+    <div class="controls">${opts.length ? `<label for="pl-season">Season</label><select id="pl-season" aria-label="Season">${opts.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('')}</select>` : ''}</div></div>`;
+  setTimeout(() => { const el = $('#pl-season'); if (el) { el.value = ui.season; el.onchange = () => { ui.season = el.value; route(); }; } });
   const fo = p.bc ? focusPanel(key, p, await loadFocus(key), ui) : '';
+  const curExt = ext.find(s => extId(s) === ui.season);
+  if (curExt) { app.innerHTML = head + fo + await extBody(p, curExt) + defensePanel(p); bindFocus(key, p, ui); return; }
   if (!seasons.length) { app.innerHTML = head + fo + '<p class="empty">No tracked data yet.</p>' + defensePanel(p); bindFocus(key, p, ui); return; }
   const hasNcaa = (S.meta.ncaa?.years || []).length > 0;
   if (hasNcaa && !S.pctPool) S.pctPool = ls.get('pctPool', 'p4');
@@ -2594,6 +2598,57 @@ async function pagePlayer(key) {
   bindPlayer(i, p, role, ui);
   bindFocus(key, p, ui);
   bindGoals(i, ui);
+}
+
+/* ---------- Outside game logs (scripts/gamelogs.py): e.g. a transfer's TruMedia stats from his previous school.
+   Shown as their own season on his page ("Spring 2026 · Georgetown"), laid out like a BC season. ---------- */
+const extSeasons = p => (p.bc ? S.meta.ext?.[p.k] || [] : []);
+const extId = s => `ext:${s.sid}:${s.abbr || s.team}`;
+const extLabel = s => `${s.label} · ${(s.team || '').replace(/ University$/, '').replace(/^University of /, '')}`;
+function extRow(s) {   // season line in the same field names the BC tables use
+  const g = s.games, t = s.tot, w = (f, by) => { let n = 0, d = 0; for (const x of g) if (x[f] != null && x[by]) { n += x[f] * x[by]; d += x[by]; } return d ? n / d : null; };
+  const swings = g.reduce((a, x) => a + (x.swing || 0) * (x.P || 0), 0);
+  const tracked = g.filter(x => x.batSpeed != null);
+  return { name: extLabel(s), G: t.G, PA: t.PA, AB: t.AB, H: t.H, avg: t.avg, obp: t.obp, slg: t.slg, ops: t.ops, woba: t.woba,
+    iso: t.slg != null && t.avg != null ? t.slg - t.avg : null, babip: w('babip', 'AB'),
+    pitches: t.P, swing: t.swing, chase: w('chase', 'P'), whiff: t.miss, contact: t.miss != null ? 1 - t.miss : null, zswing: w('izSwing', 'P'), zcontact: w('izContact', 'P'), fpSwing: w('fpSwing', 'PA'),
+    maxEV: t.maxEV, brl: t.barrels, xba: w('xavg', 'AB'), xslg: w('xslg', 'AB'),
+    swingsTracked: tracked.reduce((a, x) => a + (x.swings || 0), 0) || null, batSpd: t.batSpeed, attackAngle: t.attack,
+    evGames: t.evGames, swingsAll: swings, q: true };
+}
+async function extBody(p, s) {
+  const me = extRow(s), sid = s.sid, inBC = S.meta.seasons.some(x => x.id === sid);
+  // percentiles: his numbers there vs BC's qualified hitters the same season (or the latest BC season)
+  const cmp = inBC ? sid : S.meta.seasons[S.meta.seasons.length - 1]?.id;
+  let bars = '<p class="muted">No BC season to compare against.</p>', note = '';
+  if (cmp) {
+    const se = await loadSeason(cmp), pool = seasonHitters(se).rows.filter(o => o.q);
+    const defs = [['wOBA', 'woba', 1, F.avg], ['AVG', 'avg', 1, F.avg], ['OBP', 'obp', 1, F.avg], ['SLG', 'slg', 1, F.avg], ['xBA', 'xba', 1, F.avg], ['xSLG', 'xslg', 1, F.avg],
+      ['Max Exit Velo', 'maxEV', 1, F.f1], ['Bat Speed', 'batSpd', 1, F.f1], ['Chase %', 'chase', -1, F.pct], ['Whiff %', 'whiff', -1, F.pct]]
+      .filter(d => me[d[1]] != null && pool.some(o => o[d[1]] != null));
+    bars = pctBars(defs, me, pool, null);
+    note = `${esc(extLabel(s))} numbers vs ${pool.length} qualified BC hitters, ${esc(seasonLabel(cmp))}`;
+  }
+  const sCol = { k: 'name', label: 'Season', l: true };
+  const tiles = [[F.avg(me.avg), 'AVG'], [F.avg(me.obp), 'OBP'], [F.avg(me.slg), 'SLG'], [F.avg(me.ops), 'OPS'], [F.avg(me.woba), 'wOBA'], [`${me.H}-${me.AB}`, 'H-AB'],
+    [F.f1(me.maxEV), 'Max EV'], [me.brl ?? '—', 'Barrels'], [F.f1(me.batSpd), 'Bat speed']];
+  const glog = s.games.map(x => ({ ...x, swingP: x.swing, whiffP: x.miss, avgEV: x.ev, avgLA: x.la, brl: x.barrels || 0, batSpd: x.batSpeed }));
+  return `
+  <section class="grid-pp">
+    <div class="panel"><div class="panel-h"><h2>Percentile rankings</h2></div>
+      <p class="muted small" style="margin:-4px 0 10px">${note}</p>${bars}</div>
+    <div class="panel"><div class="panel-h"><h2>Season at a glance</h2><span class="note">${esc(s.team)} · TruMedia</span></div>
+      <div class="ext-tiles">${tiles.map(([v, l]) => `<div class="tile"><div class="tile-v">${v}</div><div class="tile-l">${l}</div></div>`).join('')}</div>
+      <p class="muted small" style="margin:10px 0 0">Before BC: these games are not part of BC's leaderboards or team stats. Exit velo and bat speed only exist for games with tracking (${me.evGames} of ${me.G}).</p></div>
+  </section>
+  <section><div class="panel-h"><h2>Standard</h2><span class="note">Rebuilt from TruMedia's game-by-game lines</span></div>${table('t-ex-std', [sCol, C.G, C.PA, C.AB, C.H, C.avg, C.obp, C.slg, C.ops, C.iso, C.babip, C.woba], [me], { nosort: true })}</section>
+  <section><div class="panel-h"><h2>Batted ball &amp; expected stats</h2><span class="note">Tracked games only</span></div>${table('t-ex-sc', [sCol, C.xba, C.xslg, C.maxEV, C.brl], [me], { nosort: true })}</section>
+  ${me.batSpd != null ? `<section><div class="panel-h"><h2>Bat tracking</h2><span class="note">Only games with bat tracking turned on</span></div>${table('t-ex-bat', [sCol, C.swingsTracked, C.batSpd, C.attackAngle], [me], { nosort: true })}</section>` : ''}
+  <section><div class="panel-h"><h2>Plate discipline</h2></div>${table('t-ex-pd', [sCol, C.pitches, C.swing, C.zswing, C.chase, C.whiff, C.zcontact, C.contact, C.fpSwing], [me], { nosort: true })}</section>
+  <section><div class="panel-h"><h2>Game log</h2><span class="note">${esc(extLabel(s))}</span></div>
+    ${table('t-ex-log', [{ k: 'd', label: 'Date', l: true, html: r => `${esc(fmtDate(r.d))}${r.dh ? ` <span class="muted small">G${esc(r.dh)}</span>` : ''}`, get: r => r.d + (r.dh || '') },
+      { k: 'opp', label: 'Opp', l: true, html: r => `${r.home ? 'vs' : '@'} ${esc(r.opp)}` }, { k: 'res', label: 'Result', l: true },
+      C.PA, C.AB, C.H, C.woba, { k: 'swingP', label: 'Swing%', fmt: F.pct }, C.chase, { k: 'whiffP', label: 'Whiff%', fmt: F.pct }, C.avgEV, C.maxEV, C.avgLA, C.brl, C.batSpd], glog, { sort: 'd', asc: false })}</section>`;
 }
 
 function poolSwitch(hasNcaa) {
