@@ -35,6 +35,35 @@ OUT_DIR = ROOT / "site" / "data"
 TEAMS_FILE = Path(__file__).resolve().parent / "teams.json"
 ALIASES_FILE = Path(__file__).resolve().parent / "aliases.json"
 ROSTER_FILE = Path(__file__).resolve().parent / "roster.json"
+REMOVED_FILE = Path(__file__).resolve().parent / "removed_players.json"   # players taken off the site entirely
+
+
+def _removed_names():
+    try:
+        return [n for n in json.loads(REMOVED_FILE.read_text()).get("players", []) if "," in n]
+    except Exception:
+        return []
+
+
+REMOVED = [(n.split(",")[0].strip().lower(), n.split(",")[1].strip().lower()) for n in _removed_names()]
+
+
+def is_removed(name) -> bool:
+    """'Last, First' (or 'First Last', 'F. Last', 'Last') matches a removed player: same last name, and the
+    first name (if given) starts the same way ('Gabriel' = 'Gabe')."""
+    if not REMOVED or not isinstance(name, str) or not name.strip():
+        return False
+    nm = name.strip()
+    if "," in nm:
+        last, first = nm.split(",", 1)
+    elif re.match(r"^[A-Za-z]\.\s*\S", nm):
+        first, last = nm.split(".", 1)
+    elif " " in nm:
+        first, last = nm.split(" ", 1)
+    else:
+        first, last = "", nm
+    last, first = last.strip().lower(), first.strip().lower()
+    return any(last == rl and (not first or rf.startswith(first[:3]) or first.startswith(rf[:3])) for rl, rf in REMOVED)
 CORRECTIONS_FILE = Path(__file__).resolve().parent / "corrections.json"
 BATS_FILE = Path(__file__).resolve().parent / "bats.json"
 
@@ -1019,6 +1048,8 @@ def build():
         df, rv_report = runvalue.add_run_values(df, Path(__file__).resolve().parent / "re288.csv", log)
 
     df, forced_bats, bats_report = fix_batter_sides(df)
+    if isinstance(bats_report, list):
+        bats_report = [b for b in bats_report if not (isinstance(b, dict) and is_removed(b.get("batter")))]
 
     for c in ("xivb", "xhb", "rv", "dv", "az", "dg", "xsw"):
         if c not in df.columns:
@@ -1031,6 +1062,14 @@ def build():
 
     df["pkey"] = [pkey(n, t) for n, t in zip(df["Pitcher"], df["PitcherTeam"])]
     df["bkey"] = [pkey(n, t) for n, t in zip(df["Batter"], df["BatterTeam"])]
+
+    # players taken off the site (scripts/removed_players.json): drop every pitch they hit in (or threw)
+    if REMOVED:
+        gone = ((df["BatterTeam"].eq(BC_CANON) & df["Batter"].map(is_removed))
+                | (df["PitcherTeam"].eq(BC_CANON) & df["Pitcher"].map(is_removed)))
+        if gone.any():
+            log(f"Removed players: dropped {int(gone.sum())} pitches ({', '.join(sorted(set(df.loc[gone & df['BatterTeam'].eq(BC_CANON), 'Batter'])))})")
+            df = df[~gone].copy()
 
     # Video links (AWRE clip lists in data/video/ + TruMedia GameVideo)
     df = df.reset_index(drop=True)
@@ -1096,6 +1135,9 @@ def build():
 
     by_num = {}
     for rp in roster:
+        if is_removed(rp["name"]):
+            by_num[rp["num"]] = {"name": rp["name"], "k": None, "removed": True}
+            continue
         p = find_bc(rp["name"])
         if p:
             p.update({"num": rp["num"], "pos": rp.get("pos"), "cls": rp.get("class"), "ht": rp.get("ht"),
@@ -1118,6 +1160,8 @@ def build():
     defense_chart = {}
     for dc in defenses:
         match_defense(dc, bc_players)
+        for gr in dc["groups"]:
+            gr["rows"] = [r for r in gr["rows"] if not (r["k"] is None and is_removed(r["label"]))]
         defense_chart[dc["season"]] = dc
         miss = [r["label"] for gr in dc["groups"] for r in gr["rows"] if r["k"] is None]
         if miss:
@@ -1129,8 +1173,20 @@ def build():
     catching_stats = catching.catcher_stats(df, BC_CODES,
                                             lambda n: (lambda k: k if k in players else None)(pkey(n, BC_CANON)), log)
 
+    # removed players: off the fielding, positioning and catching tables too
+    for v in defense_adv.values():
+        for k in ("fielders", "positioning"):
+            if k in v:
+                v[k] = [o for o in v[k] if not is_removed(o.get("name"))]
+        for k in ("of", "inf"):
+            if k in v.get("fielding", {}):
+                v["fielding"][k] = [o for o in v["fielding"][k] if not is_removed(o.get("name"))]
+    for v in catching_stats.values():
+        v["catchers"] = [o for o in v["catchers"] if not is_removed(o.get("name"))]
+
     execution = {}
     for ex in sorted(executions, key=lambda e: (e["updated"] or "", e["file"])):
+        ex["rows"] = [row for row in ex["rows"] if not by_num.get(row["num"], {}).get("removed") and not is_removed(row.get("label", "").split("(")[-1].rstrip(")"))]
         for row in ex["rows"]:
             info = by_num.get(row["num"], {})
             row["k"], row["name"] = info.get("k"), info.get("name") or row["label"]

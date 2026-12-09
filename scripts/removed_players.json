@@ -1,0 +1,4 @@
+{
+  "note": "Players taken off BirdballSavant entirely (staff request 12/9/26). Their at-bats, profiles, roster entry, execution-chart and defensive-chart rows, and fielding/catching lines are dropped when the site is built. Format: \"Last, First\". Remove a name to bring the player back.",
+  "players": ["Malaret, Gabe", "Haug, Collin", "McCarthy, Ford"]
+}
