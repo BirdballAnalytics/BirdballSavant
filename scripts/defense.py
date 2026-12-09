@@ -162,6 +162,15 @@ def advanced_defense(df: pd.DataFrame, positioning: list[pd.DataFrame], bc_codes
                                                    "x": round(float(x.mean()), 1), "z": round(float(z.mean()), 1),
                                                    "depth": round(float(np.hypot(x, z).mean()), 0)})
         out[sid] = rec
+    # fielder-level OAA (outfield, MLB-style catch probability) and DRS (infield, Plus/Minus) from positioning
+    if len(pos):
+        try:
+            import fielding  # noqa: E402
+            for sid, v in fielding.fielding(df, pos, key_of, bc_codes, log).items():
+                if sid in out:
+                    out[sid]["fielding"] = v
+        except Exception as e:   # never break the site build over this
+            log(f"  fielding: skipped ({e})")
     nf = sum(len(v["fielders"]) for v in out.values())
     log(f"  advanced defense: expected outs on {len(ip):,} balls in play; BC seasons {list(out)}; "
         f"{len(positioning)} positioning file(s), {nf} fielder/position lines")
