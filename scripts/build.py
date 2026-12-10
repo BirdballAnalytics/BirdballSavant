@@ -1314,6 +1314,22 @@ def build():
         log(f"  {label}: {bc_games} games, {len(sdf):,} pitches -> {fname}")
 
     seasons_meta.sort(key=lambda s: s["start"])
+    # swings for scripts/swing_track.py (AI skeleton tracking): BC swings that have an AWRE "Open side" clip
+    def _inches(ht):
+        mm = re.match(r"\s*(\d+)\D+(\d+)", str(ht or ""))
+        return int(mm.group(1)) * 12 + int(mm.group(2)) if mm else None
+    hts = {p["k"]: _inches(p.get("ht")) for p in players_out if p.get("bc")}
+    swing_cands = []
+    sw = df["BatterTeam"].eq(BC_CANON) & df["call"].isin(["S", "F", "X"]) & df["_vid"].notna()
+    for uid, bk, gd, pr, pc, ev, clips in df.loc[sw, ["PitchUID", "bkey", "gdate", "PlayResult", "PitchCall", "ExitSpeed", "_vid"]].itertuples(index=False):
+        u = next((c.get("u") for c in (clips or []) if re.search(r"open", str(c.get("l", "")), re.I)), None)
+        if u and isinstance(uid, str) and uid and bk in hts:
+            swing_cands.append({"uid": uid, "k": bk, "d": gd.isoformat() if hasattr(gd, "isoformat") else str(gd), "ht": hts[bk],
+                                "res": pr if isinstance(pr, str) and pr not in ("Undefined", "") else pc,
+                                "ev": round(float(ev), 1) if ev == ev and ev is not None else None, "u": u})
+    (OUT_DIR / "swing-candidates.json").write_text(json.dumps(swing_cands, separators=(",", ":")))
+    log(f"Swing tracking: {len(swing_cands)} BC swings with an Open side clip")
+
     meta = {
         "built": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "seasons": seasons_meta, "files": manifest, "teams": teams,
