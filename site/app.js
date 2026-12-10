@@ -2593,7 +2593,8 @@ async function pagePlayer(key) {
   const lg = p.bc ? lastGamePanel(await lastGameFor(i, role), i, role) : '';
   let gl = '';
   if (p.bc && role === 'hit') { const se = S.seasons[ui.season]; gl = goalsPanel(i, se, stats(se.byH.get(i) || []), await loadGoals(key), ui); }
-  app.innerHTML = head + fo + lg + gl + hitterBody(i, p, hitS, ui, alt, hasNcaa) + (p.bc ? defensePanel(p) : '') + pvHtml;
+  const swp = p.bc ? swingPanel(p, await loadSwingTrack()) : '';
+  app.innerHTML = head + fo + lg + gl + hitterBody(i, p, hitS, ui, alt, hasNcaa) + swp + (p.bc ? defensePanel(p) : '') + pvHtml;
   const sel = $('#pl-season'); if (sel) sel.value = ui.season;
   bindPlayer(i, p, role, ui);
   bindFocus(key, p, ui);
@@ -2649,6 +2650,55 @@ async function extBody(p, s) {
     ${table('t-ex-log', [{ k: 'd', label: 'Date', l: true, html: r => `${esc(fmtDate(r.d))}${r.dh ? ` <span class="muted small">G${esc(r.dh)}</span>` : ''}`, get: r => r.d + (r.dh || '') },
       { k: 'opp', label: 'Opp', l: true, html: r => `${r.home ? 'vs' : '@'} ${esc(r.opp)}` }, { k: 'res', label: 'Result', l: true },
       C.PA, C.AB, C.H, C.woba, { k: 'swingP', label: 'Swing%', fmt: F.pct }, C.chase, { k: 'whiffP', label: 'Whiff%', fmt: F.pct }, C.avgEV, C.maxEV, C.avgLA, C.brl, C.batSpd], glog, { sort: 'd', asc: false })}</section>`;
+}
+
+/* ---------- Swing movement: AI skeleton tracking on AWRE Open side video (scripts/swing_track.py) ---------- */
+async function loadSwingTrack() {
+  if (S.swingT !== undefined) return S.swingT;
+  try { const r = await fetch('data/swingtrack.json', { cache: 'no-cache' }); S.swingT = r.ok ? await r.json() : null; } catch { S.swingT = null; }
+  return S.swingT;
+}
+const SWING_ROWS = [
+  ['Head', [['headFwdStride', 'Forward by foot down', 'in'], ['headFwdContact', 'Forward by contact', 'in'], ['headUpContact', 'Up (+) / down (−) by contact', 'in'], ['headSwing', 'Movement during the swing', 'in']]],
+  ['Belt buckle', [['hipFwdStride', 'Forward by foot down', 'in'], ['hipFwdContact', 'Forward by contact', 'in'], ['hipUpContact', 'Up (+) / down (−) by contact', 'in']]],
+  ['Stride', [['stride', 'Stride length', 'in'], ['stridePct', 'Stride, % of height', '%'], ['legLift', 'Leg lift', 'in'], ['strideMs', 'Stride time (lift to foot down)', 'ms'], ['footDownToContactMs', 'Foot down to contact', 'ms']]],
+  ['Hands', [['handLoad', 'Load (hands back)', 'in'], ['handPath', 'Hand path, foot down to contact', 'in'], ['handSpeedMph', 'Peak hand speed', 'mph']]],
+  ['Barrel', [['barrelTiltFootDown', 'Bat tilt at foot down (+ = toward catcher)', '°'], ['barrelPath', 'Barrel path, foot down to contact', 'in'], ['barrelSpeedMph', 'Barrel-end speed near contact (2-D)', 'mph'], ['swingTimeMs', 'Swing time (barrel starts forward to contact)', 'ms']]],
+];
+function swingPathSvg(sw) {   // the swing's tracked paths, inches from the stance; each body part drawn at its usual height
+  const P = sw.paths; if (!P) return '';
+  const lanes = [['barrel', 46, '#f08a24', 'Barrel end'], ['head', 64, '#e5484d', 'Head'], ['hand', 46, '#f2f2f2', 'Lead hand'], ['hip', 36, '#e0b84c', 'Belt buckle'], ['foot', 3, '#5aa6e6', 'Front foot']];
+  const all = lanes.flatMap(([k, base]) => (P[k] || []).map(p => [p[0], base + p[1]]));
+  if (!all.length) return '';
+  const xmin = Math.min(-8, ...all.map(p => p[0])) - 3, xmax = Math.max(36, ...all.map(p => p[0])) + 14;
+  const ymin = Math.min(-2, ...all.map(p => p[1])) - 2, ymax = Math.max(70, ...all.map(p => p[1])) + 4;
+  const W = 360, k = Math.min(W / (xmax - xmin), 300 / (ymax - ymin)), H = Math.round((ymax - ymin) * k) + 16;
+  const X = x => (x - xmin) * k, Y = y => H - 14 - (y - ymin) * k;
+  let g = '';
+  for (let x = Math.ceil(xmin / 6) * 6; x <= xmax; x += 6) g += `<line x1="${X(x)}" y1="0" x2="${X(x)}" y2="${H - 12}" stroke="var(--line)" stroke-width="${x === 0 ? 1.5 : 0.6}"/>${x % 12 === 0 ? `<text x="${X(x) + 2}" y="${H - 2}" font-size="9" fill="var(--muted)">${x}"</text>` : ''}`;
+  for (const [key, base, col, lab] of lanes) {
+    const pp = P[key] || []; if (!pp.length) continue;
+    const pts = pp.map(([x, y]) => `${X(x).toFixed(1)},${Y(base + y).toFixed(1)}`).join(' ');
+    const last = pp[pp.length - 1];
+    g += `<polyline points="${pts}" fill="none" stroke="${col}" stroke-width="${key === 'barrel' ? 2 : 2.5}" stroke-linejoin="round"${key === 'barrel' ? ' stroke-dasharray="5 3"' : ''}/><circle cx="${X(pp[0][0])}" cy="${Y(base + pp[0][1])}" r="3.5" fill="${col}"/>
+      <text x="${Math.min(W - 4, X(last[0]) + 5)}" y="${Y(base + last[1]) + 4}" font-size="10" fill="${col}"${X(last[0]) + 60 > W ? ' text-anchor="end"' : ''}>${lab}</text>`;
+  }
+  return svg(W, H, g, 'Swing paths, inches from the stance; pitcher to the right');
+}
+function swingPanel(p, T) {
+  const me = T?.players?.[p.k];
+  if (!me) return '';
+  const fmtv = (v, u) => v == null ? '—' : u === 'ms' ? `${Math.round(v)} ms` : u === '%' ? `${v.toFixed(1)}%` : u === 'mph' ? `${v.toFixed(1)}` : u === '°' ? `${Math.round(v)}°` : `${v.toFixed(1)}"`;
+  const rows = SWING_ROWS.map(([grp, items]) => `<tr class="sw-grp"><td class="l" colspan="3">${grp}</td></tr>` + items.map(([k, lab, u]) =>
+    `<tr><td class="l">${lab}</td><td><b>${fmtv(me.med[k], u)}</b></td><td class="muted">${fmtv(T.team[k], u)}</td></tr>`).join('')).join('');
+  const sw = me.swings || [], cur = sw[0];
+  const list = sw.slice(0, 12).map((s, n) => `<tr><td class="l">${esc(fmtDate(s.d))}</td><td class="l">${resBadge(s.res)}</td><td>${s.ev != null ? s.ev.toFixed(1) : '—'}</td><td>${fmtv(s.stride, 'in')}</td><td>${fmtv(s.headSwing, 'in')}</td><td>${fmtv(s.hipFwdContact, 'in')}</td><td>${fmtv(s.handSpeedMph, 'mph')}</td><td>${fmtv(s.barrelSpeedMph, 'mph')}</td><td>${s.u ? `<a href="${esc(s.u)}" target="_blank" rel="noopener">Video</a>` : ''}</td></tr>`).join('');
+  return `<section class="panel sw-panel"><div class="panel-h"><h2>Swing movement</h2><span class="note">AI skeleton tracking on Open side video · ${me.n} swing${me.n === 1 ? '' : 's'}</span></div>
+    <div class="sw-grid"><div class="tbl-wrap"><table class="df-t"><thead><tr><th class="l">Median per swing</th><th>${esc(niceName(p.n).split(' ').slice(-1)[0])}</th><th>Team</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <div><h3 style="margin:0 0 6px">Latest swing <span class="muted small">${cur ? esc(fmtDate(cur.d)) : ''}</span></h3><div class="chart-box">${cur ? swingPathSvg(cur) : ''}</div>
+        <p class="muted small" style="margin:4px 0 0">Paths from the stance (dot) to just past contact · inches · pitcher to the right</p></div></div>
+    <details class="fo-past" style="margin-top:10px"><summary>Recent tracked swings (${sw.length})</summary><div class="tbl-wrap"><table class="df-t"><thead><tr><th class="l">Date</th><th class="l">Result</th><th>EV</th><th>Stride</th><th>Head during swing</th><th>Belt fwd</th><th>Hand mph</th><th>Barrel mph</th><th></th></tr></thead><tbody>${list}</tbody></table></div></details>
+    <p class="muted small" style="margin:8px 0 0">Measured from the video, so these are 2-D: forward/back and up/down as the camera sees them. Inches come from his roster height. Contact = the frame of peak hand speed. Swings the tracker wasn't sure about are left out. See the Glossary.</p></section>`;
 }
 
 function poolSwitch(hasNcaa) {
@@ -3638,6 +3688,15 @@ function pageGlossary() {
       ['+/− (Plus/Minus)', 'Infield, Sports Info Solutions method (the range part of DRS): for every ground ball, the chance an average infielder makes the out from where he was standing, from exit velo, launch angle, how far the ball\'s path was from him, how deep he was and the throw to first. +/− = outs made minus that chance, added up. Errors count as plays not made.'],
       ['DRS (Defensive Runs Saved)', 'Plus/Minus turned into runs: +/− × the run value of an out vs a hit on a ground ball. Double plays, bunts and good-play / misplay tags in full DRS aren\'t included (TrackMan doesn\'t record them).'],
       ['Positioning runs', 'Runs from where the infielders were positioned compared with a standard spot for each position on the same balls: a coaching / alignment number, kept separate from the player\'s own range as DRS does.'],
+    ]],
+    ['Swing movement', [
+      ['Swing movement', 'AI skeleton tracking on the AWRE Open side video of every BC swing (swing and miss, foul or ball in play). The hitter is found first (the tallest standing person; the catcher beside him shows which way the pitcher is) and the video is cropped and enlarged around him. A body-tracking model (Google MediaPipe Pose) then finds the hitter\'s head, shoulders, hips, knees, ankles, heels, toes and wrists in every frame. Measurements are 2-D, as the camera sees them: forward/back toward the pitcher and up/down. Inches come from his roster height (thigh + shin + torso in the stance are about 78% of standing height).'],
+      ['Stance / foot down / contact', 'Stance = just before the leg lift starts. Foot down = heel plant: the front heel back down after the stride (toe-tap hitters touch the toe down earlier). Contact = the frame where his hands are moving fastest, which is within a frame of contact (AWRE clips on the site are 30 frames per second).'],
+      ['Head movement', 'Forward = toward the pitcher, from the stance. Movement during the swing = how far the head moves between foot down and contact: smaller = quieter head.'],
+      ['Belt buckle', 'The point halfway between the hips. Forward drift by foot down and by contact, and how much it rises or drops.'],
+      ['Stride', 'How far the front ankle moves from the stance to foot down (inches and % of his height), how high the front heel lifts, the time from leg lift to foot down, and foot down to contact.'],
+      ['Hands', 'Load = how far the lead hand moves back (away from the pitcher) before foot down. Hand path = distance the lead hand travels from foot down to contact. Peak hand speed in mph (2-D, so a little under true speed).'],
+      ['Barrel', 'The end of the barrel, found in every frame: an AI model (YOLO11, trained to outline people and baseball bats) finds the bat; the knob is in his hands, so the barrel end is the far end of the bat. In the blurred frames at contact the bat shows up as a straight streak and the streak\'s far end is used. Bat tilt at foot down: 0° = straight up, + = barrel tipped back toward the catcher, − = toward the pitcher. Barrel path = how far the barrel end travels from foot down to contact. Barrel-end speed = how fast the end of the barrel is moving around contact, as the camera sees it (2-D, and the end of the bat moves faster than the sweet spot, so this is not the same number as a bat sensor\'s bat speed). Swing time = from when the barrel starts forward to contact. AWRE clips on the site are 30 frames per second, so the times are to the nearest 33 ms.'],
     ]],
     ['Catching', [
       ['Framing', 'How many extra strikes a catcher gets. Every taken pitch called a ball or a strike gets the chance it is called a strike, from where it crossed the plate, batter side, pitcher hand and the count, learned from every called pitch in this site\'s data and set to each season\'s strike zone (fall intrasquads have their own umpires, so fall catchers are compared with the other catchers that fall).'],
